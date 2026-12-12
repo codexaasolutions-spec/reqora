@@ -6,8 +6,12 @@ import { env } from './config/env.js';
 import * as M from './models/index.js';
 
 const reset = process.argv.includes('--reset');
+// --auto runs on every "npm start": it seeds only when SEED_DEMO=true and the database has no users.
+const auto = process.argv.includes('--auto');
+if (auto && process.env.SEED_DEMO !== 'true') process.exit(0);
+if (auto && reset) { console.error('--auto cannot be combined with --reset.'); process.exit(1); }
+if (env.nodeEnv === 'production' && !auto) { console.error('Refusing to seed in production. Set SEED_DEMO=true to seed an empty database on start.'); process.exit(1); }
 await mongoose.connect(env.mongoUri);
-if (env.nodeEnv === 'production') { console.error('Refusing to seed in production.'); process.exit(1); }
 if (reset) {
   for (const k of ['User', 'Category', 'Product', 'BuyerRequest', 'Offer', 'SourcingOffer', 'Order', 'Notification', 'Setting', 'AuditLog']) await M[k].deleteMany({});
   console.log('Collections cleared.');

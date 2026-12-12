@@ -11,7 +11,13 @@
     "seed": "npm run seed --prefix server",
     "seed:reset": "npm run seed:reset --prefix server",
     "test": "npm test --prefix server",
-    "build": "npm run build --prefix client"
+    "build": "npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build --prefix client",
+    "start": "npm start --prefix server"
   },
-  "devDependencies": { "concurrently": "^8.2.2" }
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
 }
