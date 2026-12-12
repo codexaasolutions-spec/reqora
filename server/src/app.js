@@ -18,6 +18,7 @@ import orders from './routes/orders.js';
 import admin from './routes/admin.js';
 import { notifications, dashboard, publicRoutes } from './routes/misc.js';
 import { chats, reviews, disputes, reports, payouts } from './routes/social.js';
+import ai from './routes/ai.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.join(here, '../../client/dist');
@@ -43,6 +44,7 @@ app.use(['/api/public', '/api/categories', '/api/products'], (req, res, next) =>
 });
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 app.use('/api/auth', auth);
+app.use('/api/ai', ai);
 app.use('/api', catalog);               // /categories, /products...
 app.use('/api/requests', requests);
 app.use('/api/offers', offers);

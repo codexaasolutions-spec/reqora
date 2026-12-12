@@ -6,6 +6,7 @@ const Layout = lazy(() => import('./components/Layout'));
 import { Loading } from './components/ui';
 import { TopProgress } from './components/Motion';
 import Home from './pages/Home';
+import Chatbot from './components/Chatbot';
 // Home ships in the first bundle; every other page loads on demand so the landing page stays small.
 const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
 const products = () => import('./pages/Products'); const statics = () => import('./pages/Static');
@@ -131,6 +132,7 @@ export default function App() {
       </Route>
     </Routes>
     </Suspense>
+    <Chatbot />
     </>
   );
 }
