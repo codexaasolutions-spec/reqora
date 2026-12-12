@@ -14,27 +14,50 @@ const diskDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../u
 const allowed = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: 'uploads' });
 
-const parser = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 3 * 1024 * 1024, files: 1 },
-  fileFilter: (_req, file, cb) => (allowed[file.mimetype] ? cb(null, true) : cb(new ApiError(400, 'Only JPG, PNG or WebP images up to 3 MB are allowed'))),
-});
+const imageFilter = (_req, file, cb) => (allowed[file.mimetype] ? cb(null, true) : cb(new ApiError(400, 'Only JPG, PNG or WebP images up to 3 MB are allowed')));
+const parser = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 }, fileFilter: imageFilter });
 
-// Stores the parsed file and records where it went for imageUrl().
+// Product forms send a main image plus up to 5 gallery images.
+const GALLERY_MAX = 5;
+const multiParser = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 + GALLERY_MAX }, fileFilter: imageFilter });
+
+// Stores one parsed file (Cloudinary, else GridFS) and records where it went on the file object.
 // GridFS names come from random bytes and the validated MIME type, never from the client filename.
-async function persist(req, _res, next) {
-  if (!req.file) return next();
+async function store(file) {
   if (cloudinaryEnabled()) {
-    try { req.file.url = await uploadImage(req.file.buffer, req.file.mimetype); return next(); } catch (e) { return next(new ApiError(502, `Image upload failed: ${e.message}`)); }
+    try { file.url = await uploadImage(file.buffer, file.mimetype); return; } catch (e) { throw new ApiError(502, `Image upload failed: ${e.message}`); }
   }
-  const filename = crypto.randomBytes(12).toString('hex') + allowed[req.file.mimetype];
-  const stream = bucket().openUploadStream(filename, { contentType: req.file.mimetype });
-  stream.once('error', next);
-  stream.once('finish', () => { req.file.filename = filename; next(); });
-  stream.end(req.file.buffer);
+  const filename = crypto.randomBytes(12).toString('hex') + allowed[file.mimetype];
+  await new Promise((resolve, reject) => {
+    const stream = bucket().openUploadStream(filename, { contentType: file.mimetype });
+    stream.once('error', reject);
+    stream.once('finish', resolve);
+    stream.end(file.buffer);
+  });
+  file.filename = filename;
 }
 
-export const upload = { single: (field) => [parser.single(field), persist] };
+async function persist(req, _res, next) {
+  if (!req.file) return next();
+  try { await store(req.file); next(); } catch (e) { next(e); }
+}
+
+// Main image becomes req.file; gallery uploads become req.galleryUrls.
+async function persistProduct(req, _res, next) {
+  try {
+    const main = req.files?.image?.[0]; const extra = req.files?.gallery || [];
+    for (const f of [main, ...extra].filter(Boolean)) await store(f);
+    if (main) req.file = main;
+    req.galleryUrls = extra.map(imageUrl);
+    next();
+  } catch (e) { next(e); }
+}
+
+export const upload = {
+  single: (field) => [parser.single(field), persist],
+  product: () => [multiParser.fields([{ name: 'image', maxCount: 1 }, { name: 'gallery', maxCount: GALLERY_MAX }]), persistProduct],
+};
+export { GALLERY_MAX };
 export const imageUrl = (file) => (file ? file.url || `/uploads/${file.filename}` : undefined);
 
 // The image for a create/update: an uploaded file wins, otherwise a pasted https image URL (body.imageUrl).

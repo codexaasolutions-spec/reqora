@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import api from '../lib/api';
+import { disconnectRealtime } from '../lib/realtime';
 
 const Ctx = createContext(null);
 export const useAuth = () => useContext(Ctx);
@@ -21,7 +22,7 @@ export function AuthProvider({ children }) {
     const { data } = await api.post('/auth/register', payload);
     localStorage.setItem('reqora_token', data.token); setUser(data.user); return data.user;
   }, []);
-  const logout = useCallback(() => { localStorage.removeItem('reqora_token'); setUser(null); }, []);
+  const logout = useCallback(() => { localStorage.removeItem('reqora_token'); disconnectRealtime(); setUser(null); }, []);
 
   return <Ctx.Provider value={{ user, setUser, loading, login, register, logout }}>{children}</Ctx.Provider>;
 }

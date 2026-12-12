@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Category, Product, User, Offer, Review } from '../models/index.js';
 import { getSettings } from '../utils/settings.js';
 import { protect, allow } from '../middleware/auth.js';
-import { upload, pickImage, removeUpload } from '../middleware/upload.js';
+import { upload, pickImage, removeUpload, GALLERY_MAX } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
 
 const r = Router();
@@ -66,11 +66,11 @@ function productFields(body) {
   return f;
 }
 
-r.post('/products', protect, allow('seller'), upload.single('image'), wrap(async (req, res) => {
+r.post('/products', protect, allow('seller'), upload.product(), wrap(async (req, res) => {
   required(req.body, ['name', 'category', 'price', 'stock']);
   if (!(await Category.exists({ _id: req.body.category, active: true }))) throw new ApiError(400, 'Choose a valid category');
   const { requireProductApproval } = await getSettings();
-  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req), approval: requireProductApproval ? 'pending' : 'approved' });
+  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req), gallery: (req.galleryUrls || []).slice(0, GALLERY_MAX), approval: requireProductApproval ? 'pending' : 'approved' });
   res.status(201).json({ product: p });
 }));
 
@@ -81,12 +81,26 @@ async function ownProduct(req) {
   return p;
 }
 
-r.put('/products/:id', protect, allow('seller'), upload.single('image'), wrap(async (req, res) => {
+r.put('/products/:id', protect, allow('seller'), upload.product(), wrap(async (req, res) => {
   const p = await ownProduct(req);
   Object.assign(p, productFields(req.body));
   if (req.body.status && ['active', 'archived'].includes(req.body.status) && p.status !== 'suspended') p.status = req.body.status;
   const image = pickImage(req);
   if (image) p.image = image;
+  // Gallery: keep the photos the seller left in place (keepGallery = JSON list of URLs), then add new uploads.
+  if (req.body.keepGallery !== undefined || req.galleryUrls?.length) {
+    let keep = p.gallery || [];
+    if (req.body.keepGallery !== undefined) {
+      let wanted = [];
+      try { wanted = JSON.parse(req.body.keepGallery); } catch { throw new ApiError(400, 'Invalid gallery list'); }
+      const removed = keep.filter((u) => !wanted.includes(u));
+      keep = keep.filter((u) => wanted.includes(u));
+      removed.forEach((u) => removeUpload(u).catch(() => {}));
+    }
+    const next = [...keep, ...(req.galleryUrls || [])];
+    if (next.length > GALLERY_MAX) throw new ApiError(400, `A product can have up to ${GALLERY_MAX} extra photos`);
+    p.gallery = next;
+  }
   // A rejected listing goes back to the review queue once the seller edits it.
   if (p.approval === 'rejected') { p.approval = 'pending'; p.rejectionReason = undefined; }
   await p.save();
@@ -104,6 +118,7 @@ r.delete('/products/:id', protect, allow('seller'), wrap(async (req, res) => {
   const p = await ownProduct(req);
   if (await Offer.exists({ product: p._id })) { p.status = 'archived'; await p.save(); return res.json({ message: 'Product archived (it is referenced by offers)' }); }
   if (p.image) removeUpload(p.image);
+  (p.gallery || []).forEach((u) => removeUpload(u).catch(() => {}));
   await p.deleteOne();
   res.json({ message: 'Product deleted' });
 }));

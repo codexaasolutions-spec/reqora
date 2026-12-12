@@ -46,6 +46,7 @@ const productSchema = new Schema({
   stock: { type: Number, required: true, min: 0, default: 0 },
   lowStockThreshold: { type: Number, default: 5, min: 0 },
   image: String,
+  gallery: [String],   // up to 5 extra photos shown as thumbnails on the product page
   sku: { type: String, trim: true, maxlength: 60 },
   condition: { type: String, enum: ['new', 'used', 'refurbished'], default: 'new' },
   status: { type: String, enum: ['active', 'archived', 'suspended'], default: 'active', index: true },

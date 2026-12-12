@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ImagePlus, Send, Search, MessageSquare, Package, Tag, ShoppingBag, X, AlertCircle } from 'lucide-react';
 import api, { errMsg, img } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useRealtime } from '../lib/realtime';
 import { PageHeader, Empty, Loading, ErrorBox } from '../components/ui';
 
 const CTX_ICON = { product: Package, offer: Tag, sourcing: Tag, order: ShoppingBag };
@@ -30,7 +31,9 @@ export default function Messages() {
   const { id } = useParams(); const { user } = useAuth(); const nav = useNavigate();
   const [list, setList] = useState(null); const [err, setErr] = useState(''); const [q, setQ] = useState('');
   const loadList = useCallback(() => api.get('/chats', { silent: true }).then((r) => { setList(r.data.items); setErr(''); }).catch((e) => setErr(errMsg(e))), []);
-  useEffect(() => { loadList(); const t = setInterval(loadList, 8000); return () => clearInterval(t); }, [loadList]);
+  // Live updates arrive over the socket; a slow poll is kept as a fallback if the socket drops.
+  useEffect(() => { loadList(); const t = setInterval(loadList, 30000); return () => clearInterval(t); }, [loadList]);
+  useRealtime('message', () => loadList());
   const shown = (list || []).filter((c) => !q || `${nameOf(c.other)} ${c.context?.title || ''}`.toLowerCase().includes(q.toLowerCase()));
 
   return (
@@ -82,7 +85,9 @@ function Thread({ id, onBack, onSent }) {
       }
     } catch (e) { setErr(errMsg(e)); }
   }, [id]);
-  useEffect(() => { load(true); const t = setInterval(() => load(false), 4000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { load(true); const t = setInterval(() => load(false), 20000); return () => clearInterval(t); }, [load]);
+  // New message in this conversation: fetch it (which also marks it read).
+  useRealtime('message', (p) => { if (p.conversation === id) load(false); });
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length]);
   useEffect(() => { if (!file) { setPreview(''); return undefined; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
 

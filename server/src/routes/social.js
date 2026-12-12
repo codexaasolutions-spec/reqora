@@ -3,6 +3,7 @@ import { Conversation, Message, Product, Offer, SourcingOffer, BuyerRequest, Ord
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, notify } from '../utils/helpers.js';
+import { emitTo } from '../utils/realtime.js';
 
 const sid = (x) => String(x?._id || x);
 const same = (a, b) => sid(a) === sid(b);
@@ -98,6 +99,9 @@ chats.post('/:id/messages', upload.single('image'), wrap(async (req, res) => {
   const m = await Message.create({ conversation: c._id, sender: req.user._id, text, image });
   c.lastText = text || 'Photo'; c.lastAt = new Date(); await c.save();
   const other = c.participants.find((p) => !same(p, req.user._id));
+  // Push the message instantly to both people (the sender may have other tabs open).
+  const payload = { conversation: String(c._id), message: m.toObject() };
+  emitTo(other._id, 'message', payload); emitTo(req.user._id, 'message', payload);
   const link = `/${other.role}/messages/${c._id}`;
   // One unread notification per conversation is enough.
   if (!(await Notification.exists({ user: other._id, link, read: false }))) {

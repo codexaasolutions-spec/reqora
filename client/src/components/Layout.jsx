@@ -3,10 +3,20 @@ import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useRealtime } from '../lib/realtime';
 import api from '../lib/api';
 import { Logo } from './Brand';
 import { RouteTransition, usePresence } from './Motion';
 import { ScrollToTop } from './Public';
+import BottomNav from './BottomNav';
+
+// Five most-used destinations per role for the phone tab bar.
+const MOBILE = {
+  buyer: [['/buyer', 'Home', LayoutDashboard, 'exact'], ['/products', 'Shop', Store], ['/buyer/requests', 'Requests', FileText], ['/buyer/messages', 'Messages', MessageSquare, 'chat'], ['/buyer/profile', 'Account', User]],
+  seller: [['/seller', 'Home', LayoutDashboard, 'exact'], ['/seller/products', 'Products', Package], ['/seller/requests', 'Requests', Inbox], ['/seller/messages', 'Messages', MessageSquare, 'chat'], ['/seller/orders', 'Orders', ShoppingBag]],
+  supplier: [['/supplier', 'Home', LayoutDashboard, 'exact'], ['/supplier/requests', 'Requests', Inbox], ['/supplier/offers', 'Offers', Tag], ['/supplier/messages', 'Messages', MessageSquare, 'chat'], ['/supplier/orders', 'Orders', ShoppingBag]],
+  admin: [['/admin', 'Home', LayoutDashboard, 'exact'], ['/admin/users', 'Users', Users], ['/admin/products', 'Products', Package], ['/admin/disputes', 'Disputes', Scale], ['/admin/notifications', 'Alerts', Bell, 'notes']],
+};
 
 // Each role gets its own product identity and information architecture.
 const ROLES = {
@@ -79,6 +89,8 @@ export default function Layout() {
     };
     load(); const t = setInterval(load, 30000); return () => clearInterval(t);
   }, [loc.pathname]);
+  useRealtime('notification', () => setUnread((n) => n + 1));
+  useRealtime('message', (p) => { if (String(p.message?.sender) !== String(user._id) && !loc.pathname.endsWith(`/messages/${p.conversation}`)) setChatUnread((n) => n + 1); });
   useEffect(() => { setOpen(false); setMenu(false); }, [loc.pathname, loc.search]);
   useEffect(() => {
     const h = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenu(false); };
@@ -169,7 +181,8 @@ export default function Layout() {
           </div>
         </div>
       </header>
-      <main id="main-content" className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-12"><RouteTransition><Outlet /></RouteTransition></main>
+      <main id="main-content" className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8 sm:pt-12 lg:pb-12"><RouteTransition><Outlet /></RouteTransition></main>
+      <BottomNav items={MOBILE[user.role].map(([to, label, Icon, kind]) => [to, label, Icon, kind === 'chat' ? chatUnread : kind === 'notes' ? unread : 0, kind === 'exact'])} />
     </div>
   );
 }

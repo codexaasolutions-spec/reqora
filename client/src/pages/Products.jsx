@@ -174,6 +174,43 @@ export default function Products() {
   );
 }
 
+// Main photo plus gallery: thumbnails switch the photo, clicking it opens a full-screen view.
+function Gallery({ p }) {
+  const photos = [p.image, ...(p.gallery || [])].filter(Boolean);
+  const [i, setI] = useState(0); const [zoom, setZoom] = useState(false);
+  useEffect(() => { setI(0); }, [p._id]);
+  useEffect(() => {
+    if (!zoom) return undefined;
+    const key = (e) => { if (e.key === 'Escape') setZoom(false); if (e.key === 'ArrowRight') setI((n) => (n + 1) % photos.length); if (e.key === 'ArrowLeft') setI((n) => (n - 1 + photos.length) % photos.length); };
+    window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
+  }, [zoom, photos.length]);
+  if (!photos.length) return <div className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-surface-2"><div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div></div>;
+  const cur = photos[Math.min(i, photos.length - 1)];
+  return (
+    <div>
+      <button type="button" onClick={() => setZoom(true)} aria-label="View larger photo" className="relative block aspect-square w-full cursor-zoom-in overflow-hidden rounded-2xl border border-line bg-surface-2">
+        <RevealImg key={cur} variant="mask" src={img(cur)} alt={p.name} fetchpriority="high" className="object-contain p-6" />
+      </button>
+      {photos.length > 1 && (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {photos.map((u, n) => <button key={u} type="button" onClick={() => setI(n)} aria-label={`Photo ${n + 1}`} className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-surface-2 transition ${n === i ? 'border-heading ring-1 ring-heading' : 'border-line opacity-70 hover:opacity-100'}`}><img src={img(u, 160, '1:1')} alt="" className="h-full w-full object-cover" /></button>)}
+        </div>
+      )}
+      {zoom && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/85 p-4" onClick={() => setZoom(false)} role="dialog" aria-modal="true">
+          <img src={img(cur, 1600)} alt={p.name} className="max-h-full max-w-full object-contain" onClick={(e) => e.stopPropagation()} />
+          <button type="button" onClick={() => setZoom(false)} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><X size={20} /></button>
+          {photos.length > 1 && <>
+            <button type="button" aria-label="Previous photo" onClick={(e) => { e.stopPropagation(); setI((n) => (n - 1 + photos.length) % photos.length); }} className="absolute left-4 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><ChevronRight size={20} className="rotate-180" /></button>
+            <button type="button" aria-label="Next photo" onClick={(e) => { e.stopPropagation(); setI((n) => (n + 1) % photos.length); }} className="absolute right-4 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><ChevronRight size={20} /></button>
+            <span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-sm text-white/80">{i + 1} / {photos.length}</span>
+          </>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProductDetail() {
   const { id } = useParams(); const { user } = useAuth(); const cart = useCart(); const toast = useToast(); const nav = useNavigate(); const loc = useLocation();
   const d = useFetch(`/products/${id}`);
@@ -196,9 +233,7 @@ export function ProductDetail() {
             <span className="truncate text-slate">{p.name}</span>
           </nav>
           <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
-            <div className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-surface-2">
-              {p.image ? <RevealImg variant="mask" src={img(p.image)} alt={p.name} fetchpriority="high" className="object-contain p-6" /> : <div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div>}
-            </div>
+            <Gallery p={p} />
             <div className="product-summary">
               <p className="text-sm text-ink-faint">{[p.brand, p.category?.name].filter(Boolean).join(' · ')}</p>
               <h1 className="mt-2 text-[30px] leading-tight sm:text-[36px]">{p.name}</h1>

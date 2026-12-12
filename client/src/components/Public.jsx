@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, ArrowRight, Search, ShoppingCart } from 'lucide-react';
+import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User } from 'lucide-react';
+import BottomNav from './BottomNav';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
@@ -72,7 +73,14 @@ export function PublicLayout() {
 
       <a href="#main-content" className="skip-link">Skip to content</a>
       <main id="main-content" className="flex-1"><RouteTransition><Outlet /></RouteTransition></main>
-      <Footer />
+      <div className="pb-16 lg:pb-0"><Footer /></div>
+      <BottomNav items={[
+        ['/', 'Home', Home, 0, true],
+        ['/products', 'Shop', Store],
+        ['/community', 'Requests', Users],
+        ...(showCart ? [['/cart', 'Cart', ShoppingCart, cart.count]] : []),
+        [user ? home : '/login', user ? 'Account' : 'Sign in', User, 0, true],
+      ]} />
     </div>
   );
 }

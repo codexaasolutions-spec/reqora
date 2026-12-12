@@ -1,4 +1,5 @@
 import { Notification, AuditLog, User } from '../models/index.js';
+import { emitTo } from './realtime.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -42,7 +43,8 @@ export async function notify(user, type, message, link) {
       const u = await User.findById(user).select('notifyPrefs').lean();
       if (u?.notifyPrefs?.[cat] === false) return;
     }
-    await Notification.create({ user, type, message, link });
+    const n = await Notification.create({ user, type, message, link });
+    emitTo(user, 'notification', { _id: n._id, type, message, link });
   } catch (e) { console.error('notify failed', e.message); }
 }
 export async function audit(actor, action, target, meta) {

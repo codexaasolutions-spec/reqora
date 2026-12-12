@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, LayoutGrid, Rows3, Pencil, Trash2, ImagePlus, ArrowUpRight } from 'lucide-react';
+import { Plus, Search, LayoutGrid, Rows3, Pencil, Trash2, ImagePlus, ArrowUpRight, X } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
@@ -12,11 +12,18 @@ function ProductForm({ product, cats, onDone }) {
   const [f, setF] = useState({ name: product?.name || '', description: product?.description || '', category: product?.category?._id || '', brand: product?.brand || '', price: product?.price ?? '', stock: product?.stock ?? '', lowStockThreshold: product?.lowStockThreshold ?? 5, sku: product?.sku || '', condition: product?.condition || 'new' });
   const [file, setFile] = useState(null); const [url, setUrl] = useState(''); const [busy, setBusy] = useState(false); const [preview, setPreview] = useState(product?.image ? img(product.image) : '');
   useEffect(() => { if (!file) return undefined; const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
+  // Gallery: photos already saved that the seller keeps, plus new files to upload (5 in all).
+  const [keep, setKeep] = useState(product?.gallery || []); const [extra, setExtra] = useState([]);
+  const [extraUrls, setExtraUrls] = useState([]);
+  useEffect(() => { const u = extra.map((x) => URL.createObjectURL(x)); setExtraUrls(u); return () => u.forEach(URL.revokeObjectURL); }, [extra]);
+  const room = 5 - keep.length - extra.length;
+  const addExtra = (e) => { const picked = [...e.target.files].slice(0, Math.max(0, room)); if (e.target.files.length > picked.length) toast('A product can have up to 5 extra photos', 'error'); setExtra([...extra, ...picked]); e.target.value = ''; };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
       const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file); else if (url.trim()) fd.append('imageUrl', url.trim());
+      extra.forEach((x) => fd.append('gallery', x)); if (product) fd.append('keepGallery', JSON.stringify(keep));
       product ? await api.put(`/products/${product._id}`, fd) : await api.post('/products', fd);
       toast(product ? 'Product updated' : 'Product added'); onDone();
     } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
@@ -28,6 +35,14 @@ function ProductForm({ product, cats, onDone }) {
         {preview && <span className="absolute inset-x-2 bottom-2 rounded-lg bg-ivory/95 text-heading py-1 text-center text-[11px] font-semibold opacity-0 transition group-hover:opacity-100">Change image</span>}
         <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setFile(e.target.files[0] || null); setUrl(''); }} />
       </label>
+      <div className="sm:col-start-1 sm:row-start-2">
+        <p className="mb-2 text-xs font-semibold text-heading">More photos <span className="font-normal text-slate">({keep.length + extra.length}/5)</span></p>
+        <div className="grid grid-cols-3 gap-2">
+          {keep.map((u) => <span key={u} className="relative aspect-square overflow-hidden rounded-xl bg-pearl ring-1 ring-line"><img src={img(u, 160, '1:1')} alt="" className="h-full w-full object-cover" /><button type="button" aria-label="Remove photo" onClick={() => setKeep(keep.filter((k) => k !== u))} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-ivory/95 text-heading shadow"><X size={12} /></button></span>)}
+          {extraUrls.map((u, i) => <span key={u} className="relative aspect-square overflow-hidden rounded-xl bg-pearl ring-1 ring-line"><img src={u} alt="" className="h-full w-full object-cover" /><button type="button" aria-label="Remove photo" onClick={() => setExtra(extra.filter((_, j) => j !== i))} className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-ivory/95 text-heading shadow"><X size={12} /></button></span>)}
+          {room > 0 && <label className="grid aspect-square cursor-pointer place-items-center rounded-xl border border-dashed border-line-strong bg-pearl text-cobalt transition hover:border-cobalt"><Plus size={16} /><input className="sr-only" type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={addExtra} /></label>}
+        </div>
+      </div>
       <div className="space-y-4">
         <Field label="Product name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
         <Field label="Or image URL" hint="Paste an https:// image link (e.g. Cloudinary)"><input className="input" type="url" placeholder="https://res.cloudinary.com/..." value={url} onChange={(e) => { setUrl(e.target.value); setFile(null); setPreview(e.target.value.trim() || (product?.image ? img(product.image) : '')); }} /></Field>
