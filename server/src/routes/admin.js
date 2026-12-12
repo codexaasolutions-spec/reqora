@@ -191,6 +191,7 @@ r.get('/settings', wrap(async (_req, res) => res.json({ settings: await getSetti
 r.put('/settings', wrap(async (req, res) => {
   const allowed = SETTING_KEYS;
   const nums = { commissionRate: [0, 100], requestValidityDays: [1, 365], escalationHours: [1, 720], deliveryFee: [0, 100000] };
+  if (req.body.paymentMode !== undefined && !['off', 'test'].includes(req.body.paymentMode)) throw new ApiError(400, 'Invalid payment mode');
   for (const [k, [lo, hi]] of Object.entries(nums)) if (req.body[k] !== undefined) { const n = Number(req.body[k]); if (!Number.isFinite(n) || n < lo || n > hi) throw new ApiError(400, `${k} must be between ${lo} and ${hi}`); req.body[k] = n; }
   for (const k of allowed) if (req.body[k] !== undefined) await Setting.updateOne({ key: k }, { value: req.body[k] }, { upsert: true });
   await audit(req.user._id, 'settings.update', 'settings', req.body);

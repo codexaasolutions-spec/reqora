@@ -186,6 +186,9 @@ export function AdminSettings() {
               <Field label="Delivery fee per seller (Rs)" hint="Added to catalogue orders at checkout."><input className="input" type="number" min="0" value={f.deliveryFee} onChange={(e) => setF({ ...f, deliveryFee: e.target.value })} /></Field>
             </div>
           </Section>
+          <Section title="Online payments">
+            <Field label="JazzCash, Easypaisa and card" hint="Test mode lets buyers complete the online payment flow without real money. Going live needs merchant accounts and gateway keys."><select className="input max-w-sm" value={f.paymentMode} onChange={(e) => setF({ ...f, paymentMode: e.target.value })}><option value="test">Test mode (no real money)</option><option value="off">Off (cash on delivery only)</option></select></Field>
+          </Section>
           <Section title="Requests & escalation">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Request validity (days)" hint="Open requests expire after this."><input className="input" type="number" min="1" max="365" value={f.requestValidityDays} onChange={(e) => setF({ ...f, requestValidityDays: e.target.value })} /></Field>

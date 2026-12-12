@@ -5,6 +5,9 @@ export const DEFAULT_SETTINGS = {
   requestValidityDays: 14,        // open requests expire after this many days
   escalationHours: 48,            // requests with no seller offer after this many hours go to suppliers automatically
   deliveryFee: 200,               // flat delivery charge per seller on catalogue orders (Rs)
+  // Online payments: 'test' = JazzCash, Easypaisa and card run in a clearly labelled test mode (no real money);
+  // 'off' = cash on delivery only. A live mode needs merchant accounts and gateway keys.
+  paymentMode: 'test',
 };
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS);
 export async function getSettings() {

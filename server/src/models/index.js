@@ -117,6 +117,8 @@ const orderSchema = new Schema({
   deliveryFee: { type: Number, default: 0 },
   total: { type: Number, required: true },
   paymentMethod: { type: String, enum: ['cod', 'jazzcash', 'easypaisa', 'card'], default: 'cod' },
+  // Online payment attempt (JazzCash / Easypaisa / card). Cash on delivery orders leave this empty.
+  payment: { status: { type: String, enum: ['pending', 'paid', 'failed'] }, ref: String, at: Date, test: Boolean },
   commission: Number,
   reviewed: { type: Boolean, default: false },
   shippingAddress: String,

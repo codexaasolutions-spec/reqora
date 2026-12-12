@@ -8,7 +8,8 @@ const r = Router();
 r.use(protect);
 const sid = (x) => String(x?._id || x);
 export const orderNumber = () => `RQ-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
-const PAYMENT_METHODS = ['cod'];   // only cash on delivery is live; online gateways are not connected yet
+const ONLINE = ['jazzcash', 'easypaisa', 'card'];
+const METHOD_NAME = { jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: 'Card' };
 
 const SELLER_TRANSITIONS = {
   pending: ['confirmed', 'cancelled'], confirmed: ['processing', 'cancelled'],
@@ -37,8 +38,9 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
   const lines = Array.isArray(req.body.items) ? req.body.items : [];
   if (!lines.length) throw new ApiError(400, 'Your cart is empty');
   const method = req.body.paymentMethod || 'cod';
-  if (!PAYMENT_METHODS.includes(method)) throw new ApiError(400, 'Only cash on delivery is available right now');
   const settings = await getSettings();
+  if (method !== 'cod' && !(ONLINE.includes(method) && settings.paymentMode === 'test')) throw new ApiError(400, 'This payment method is not available right now');
+  const online = method !== 'cod';
 
   const merged = new Map();
   for (const l of lines) {
@@ -76,7 +78,8 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
         orderNumber: orderNumber(), kind: 'product', buyer: req.user._id, seller,
         item: { title, quantity: items.reduce((s, i) => s + i.quantity, 0), unitPrice: items.length === 1 ? items[0].unitPrice : undefined },
         items, subtotal, deliveryFee: fee, total: subtotal + fee, paymentMethod: method, shippingAddress: req.body.shippingAddress,
-        statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order placed from cart (cash on delivery)' }],
+        ...(online && { payment: { status: 'pending', test: true } }),
+        statusHistory: [{ status: 'pending', by: req.user._id, note: online ? `Order placed from cart, awaiting ${METHOD_NAME[method]} payment` : 'Order placed from cart (cash on delivery)' }],
       }));
     }
     await Promise.all(orders.map((o) => notify(o.seller, 'new_order', `New order ${o.orderNumber}: ${o.item.title}`, `/seller/orders/${o._id}`)));
@@ -85,6 +88,29 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
     await release();
     throw e;
   }
+}));
+
+// Online payment in test mode: the buyer confirms a simulated success or failure. No money moves and no
+// card or wallet details are collected. Replace this with the gateway's callback when a live account exists.
+r.post('/pay', allow('buyer'), wrap(async (req, res) => {
+  const ids = Array.isArray(req.body.orders) ? req.body.orders : [];
+  if (!ids.length) throw new ApiError(400, 'No orders to pay');
+  const { paymentMode } = await getSettings();
+  if (paymentMode !== 'test') throw new ApiError(409, 'Online payments are switched off. Pay cash on delivery instead.');
+  const outcome = req.body.outcome === 'failed' ? 'failed' : 'paid';
+  const orders = await Order.find({ _id: { $in: ids }, buyer: req.user._id, paymentMethod: { $in: ONLINE }, 'payment.status': { $in: ['pending', 'failed'] }, status: { $ne: 'cancelled' } });
+  if (orders.length !== ids.length) throw new ApiError(409, 'Some of these orders are already paid, cancelled or not paid online');
+  const ref = `TEST-${Date.now().toString(36).toUpperCase()}`;
+  for (const o of orders) {
+    o.payment = { status: outcome, ref: outcome === 'paid' ? ref : undefined, at: new Date(), test: true };
+    if (outcome === 'paid') {
+      o.paymentStatus = 'paid';
+      o.statusHistory.push({ status: o.status, by: req.user._id, note: `Paid with ${METHOD_NAME[o.paymentMethod]} (test mode, ref ${ref})`, at: new Date() });
+    }
+    await o.save();
+    if (outcome === 'paid') await notify(o.seller, 'payment_update', `Order ${o.orderNumber} was paid with ${METHOD_NAME[o.paymentMethod]} (test mode)`, `/seller/orders/${o._id}`);
+  }
+  res.json({ outcome, ref: outcome === 'paid' ? ref : null, orders });
 }));
 
 async function loadOrder(req) {

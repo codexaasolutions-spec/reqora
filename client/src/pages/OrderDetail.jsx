@@ -79,7 +79,8 @@ export default function OrderDetail() {
                 <div className="flex justify-between"><dt className="text-slate">Subtotal</dt><dd className="tnum">{money(o.subtotal ?? o.total)}</dd></div>
                 <div className="flex justify-between"><dt className="text-slate">Delivery</dt><dd className="tnum">{o.deliveryFee ? money(o.deliveryFee) : 'Included'}</dd></div>
                 <div className="flex justify-between font-semibold text-heading"><dt>Total</dt><dd className="tnum">{money(o.total)}</dd></div>
-                <div className="flex justify-between"><dt className="text-slate">Payment method</dt><dd>{PAY[o.paymentMethod || 'cod']}</dd></div>
+                <div className="flex justify-between"><dt className="text-slate">Payment method</dt><dd>{PAY[o.paymentMethod || 'cod']}{o.payment?.test && <span className="ml-1.5 rounded bg-brass-light px-1.5 text-[10.5px] text-brass-dark">test mode</span>}</dd></div>
+                {o.payment?.ref && <div className="flex justify-between"><dt className="text-slate">Payment reference</dt><dd className="tnum">{o.payment.ref}</dd></div>}
                 {fulfiller && o.commission ? <div className="flex justify-between"><dt className="text-slate">Platform commission</dt><dd className="tnum">− {money(o.commission)}</dd></div> : null}
               </dl>
               {o.item.description && <p dir="auto" className="mt-5 border-t border-line pt-4 text-sm text-slate">{o.item.description}</p>}
@@ -124,6 +125,8 @@ export default function OrderDetail() {
             {fulfiller && o.status !== 'cancelled' && (
               <div className="panel p-5"><Field label="Payment status (recorded manually)"><select className="input" value={o.paymentStatus} onChange={(e) => run(() => api.patch(`/orders/${id}/payment`, { paymentStatus: e.target.value }), 'Payment status updated')}><option value="awaiting_payment">Awaiting payment</option><option value="paid">Paid</option><option value="refunded">Refunded</option></select></Field></div>)}
             {user.role === 'buyer' && o.status === 'delivered' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5"><p className="font-semibold text-emerald-900">Has your order arrived?</p><p className="mt-1 text-sm text-emerald-800">Confirm receipt to complete the order.</p><button className="btn-primary mt-4 w-full" disabled={busy} onClick={() => run(() => api.post(`/orders/${id}/complete`), 'Order completed')}>Confirm I received it</button></div>}
+            {user.role === 'buyer' && ['pending', 'failed'].includes(o.payment?.status) && o.status !== 'cancelled' && (
+              <div className="rounded-xl border border-cobalt/20 bg-cobalt-50/60 p-5"><p className="font-semibold text-heading">{o.payment.status === 'failed' ? 'Payment failed' : 'Payment pending'}</p><p className="mt-1 text-sm text-slate">Complete your {PAY[o.paymentMethod]} payment of {money(o.total)}.</p><Link to={`/pay?orders=${o._id}`} className="btn-primary mt-4 w-full">Pay now</Link></div>)}
             {user.role === 'buyer' && o.status === 'pending' && <button className="btn-danger w-full" onClick={() => setConfirm('buyer-cancel')}>Cancel order</button>}
             {user.role === 'buyer' && !dispute && ['shipped', 'delivered', 'completed'].includes(o.status) && <button className="btn-ghost w-full" onClick={() => setDisp({ reason: '', details: '' })}><Scale size={15} /> Report a problem</button>}
             <div className="panel p-5"><h3 className="mb-4 text-[15px] text-heading">Status timeline</h3><Timeline items={o.statusHistory} /></div>

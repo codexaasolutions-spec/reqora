@@ -1,12 +1,12 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCircle2, Store, Lock } from 'lucide-react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCircle2, Store, Lock, XCircle, FlaskConical, Smartphone, CreditCard, Banknote } from 'lucide-react';
 import api, { errMsg, money, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { Empty, Field } from '../components/ui';
+import { Empty, Field, State } from '../components/ui';
 
 const Wrap = ({ title, children }) => (
   <div className="mx-auto max-w-6xl px-5 py-10 lg:px-8">
@@ -27,7 +27,7 @@ function useTotals(items) {
   const groups = groupBySeller(items);
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const delivery = fee * groups.length;
-  return { groups, subtotal, delivery, fee, total: subtotal + delivery };
+  return { groups, subtotal, delivery, fee, total: subtotal + delivery, paymentMode: s.data?.paymentMode };
 }
 
 const Summary = ({ t, children }) => (
@@ -76,10 +76,11 @@ export default function Cart() {
   );
 }
 
-const METHODS = [['cod', 'Cash on delivery', true], ['jazzcash', 'JazzCash', false], ['easypaisa', 'Easypaisa', false], ['card', 'Debit / credit card', false]];
+const METHODS = [['cod', 'Cash on delivery', Banknote], ['jazzcash', 'JazzCash', Smartphone], ['easypaisa', 'Easypaisa', Smartphone], ['card', 'Debit / credit card', CreditCard]];
+const METHOD_NAME = { cod: 'Cash on delivery', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: 'Card' };
 
 export function Checkout() {
-  const { items, clear } = useCart(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation();
+  const { items, clear } = useCart(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation(); const nav = useNavigate();
   const t = useTotals(items);
   const [address, setAddress] = useState(user?.address ? `${user.address}${user.city ? `, ${user.city}` : ''}` : '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -106,7 +107,9 @@ export function Checkout() {
     setBusy(true);
     try {
       const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method });
-      clear(); setDone(data.orders); window.scrollTo(0, 0);
+      clear();
+      if (method !== 'cod') nav(`/pay?orders=${data.orders.map((o) => o._id).join(',')}`);
+      else { setDone(data.orders); window.scrollTo(0, 0); }
     } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
   };
 
@@ -123,12 +126,15 @@ export function Checkout() {
           </section>
           <section className="panel p-6">
             <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">2</span><Wallet size={15} /> Payment method</h2>
-            <div className="grid gap-2 sm:grid-cols-2">{METHODS.map(([v, l, on]) => (
-              <label key={v} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${!on ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${method === v ? 'border-cobalt bg-cobalt-50/50' : 'border-line'}`}>
-                <span className="flex items-center gap-2.5"><input type="radio" name="pay" value={v} disabled={!on} checked={method === v} onChange={() => setMethod(v)} />{l}</span>
-                {!on && <span className="text-[11px] text-ink-faint">Not available yet</span>}
-              </label>))}</div>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Lock size={12} /> Online payment gateways are not connected yet. No card details are collected.</p>
+            <div className="grid gap-2 sm:grid-cols-2">{METHODS.map(([v, l, Icon]) => {
+              const on = v === 'cod' || t.paymentMode === 'test';
+              return (
+                <label key={v} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${!on ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${method === v ? 'border-cobalt bg-cobalt-50/50' : 'border-line'}`}>
+                  <span className="flex items-center gap-2.5"><input type="radio" name="pay" value={v} disabled={!on} checked={method === v} onChange={() => setMethod(v)} /><Icon size={16} className="text-ink-faint" />{l}</span>
+                  {!on ? <span className="text-[11px] text-ink-faint">Not available</span> : v !== 'cod' && <span className="rounded bg-brass-light px-1.5 py-0.5 text-[10.5px] font-medium text-brass-dark">Test mode</span>}
+                </label>);
+            })}</div>
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Lock size={12} /> {method === 'cod' ? 'Pay in cash when your parcel arrives.' : 'Online payments run in test mode: no real money is charged and no card or wallet details are collected.'}</p>
           </section>
           <section className="panel p-6">
             <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">3</span><ShoppingBag size={15} /> Review items</h2>
@@ -141,10 +147,59 @@ export function Checkout() {
           </section>
         </div>
         <Summary t={t}>
-          <button className="btn-primary w-full py-3" disabled={busy} onClick={place}>{busy ? 'Placing order...' : `Place order · ${money(t.total)}`}</button>
+          <button className="btn-primary w-full py-3" disabled={busy} onClick={place}>{busy ? 'Placing order...' : method === 'cod' ? `Place order · ${money(t.total)}` : `Continue to ${METHOD_NAME[method]} · ${money(t.total)}`}</button>
           <p className="text-xs text-ink-faint">Stock and prices are confirmed when you place the order.</p>
         </Summary>
       </div>
+    </Wrap>
+  );
+}
+
+// Online payment step. In test mode the buyer chooses the outcome; nothing is charged and no payment details are entered.
+export function Pay() {
+  const [sp] = useSearchParams(); const toast = useToast(); const { user } = useAuth(); const loc = useLocation();
+  const ids = (sp.get('orders') || '').split(',').filter(Boolean);
+  const d = useFetch('/orders', { limit: 50 }, !!user && user.role === 'buyer');
+  const [busy, setBusy] = useState(false); const [result, setResult] = useState(null);
+  if (!user) return <Wrap title="Payment"><Empty title="Sign in to pay" action={<Link to="/login" state={{ from: loc.pathname + loc.search }} className="btn-primary">Sign in</Link>} /></Wrap>;
+  const orders = (result?.orders || d.data?.items || []).filter((o) => ids.includes(o._id));
+  const total = orders.reduce((s, o) => s + o.total, 0);
+  const method = orders[0]?.paymentMethod;
+  const paid = orders.length > 0 && orders.every((o) => o.paymentStatus === 'paid');
+  const pay = async (outcome) => {
+    setBusy(true);
+    try { const { data } = await api.post('/orders/pay', { orders: ids, outcome }); setResult(data); if (data.outcome === 'failed') toast('Payment failed. You can try again.', 'error'); }
+    catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
+  };
+  return (
+    <Wrap title="Payment">
+      <State f={d}>{d.data && (!orders.length ? <Empty title="Nothing to pay" hint="These orders were not found." action={<Link to="/buyer/orders" className="btn-primary">My orders</Link>} /> : (
+        <div className="panel max-w-xl p-7">
+          {paid ? (<>
+            <CheckCircle2 size={36} className="text-emerald-600" />
+            <p className="mt-4 text-lg font-semibold text-heading">Payment received</p>
+            <p className="mt-1 text-sm text-slate">{money(total)} paid with {METHOD_NAME[method]}{result?.ref ? ` · ref ${result.ref}` : ''}. The {orders.length === 1 ? 'seller has' : 'sellers have'} been notified.</p>
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded bg-brass-light px-2 py-1 text-xs text-brass-dark"><FlaskConical size={12} /> Test mode: no real money was charged.</p>
+            <ul className="mt-6 divide-y divide-line rounded-xl border border-line">{orders.map((o) => <li key={o._id}><Link to={`/buyer/orders/${o._id}`} className="flex justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-2"><span><span className="tnum font-medium text-cobalt">{o.orderNumber}</span> · {o.item.title}</span><span className="tnum font-semibold">{money(o.total)}</span></Link></li>)}</ul>
+            <div className="mt-6 flex gap-2"><Link to="/buyer/orders" className="btn-primary">Track orders</Link><Link to="/products" className="btn-secondary">Continue shopping</Link></div>
+          </>) : (<>
+            <p className="text-sm text-slate">Pay with</p>
+            <p className="mt-1 text-2xl font-semibold text-heading">{METHOD_NAME[method]}</p>
+            <p className="tnum mt-4 text-[34px] font-semibold text-heading">{money(total)}</p>
+            <p className="text-sm text-slate">{orders.length} {orders.length === 1 ? 'order' : 'orders'}: {orders.map((o) => o.orderNumber).join(', ')}</p>
+            {result?.outcome === 'failed' && <p className="mt-4 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700"><XCircle size={15} /> The payment did not go through. Try again, or cancel the order and choose cash on delivery.</p>}
+            <div className="mt-6 rounded-xl border border-brass/30 bg-brass-light/60 p-4 text-sm text-brass-dark">
+              <p className="flex items-center gap-1.5 font-semibold"><FlaskConical size={15} /> Test mode</p>
+              <p className="mt-1">The {METHOD_NAME[method]} gateway is not connected to a live merchant account yet. Choose the result to continue. No money moves and no details are collected.</p>
+            </div>
+            <div className="mt-6 flex flex-wrap gap-2">
+              <button className="btn-primary flex-1" disabled={busy} onClick={() => pay('paid')}>{busy ? 'Processing...' : `Pay ${money(total)}`}</button>
+              <button className="btn-secondary" disabled={busy} onClick={() => pay('failed')}>Simulate failure</button>
+            </div>
+            <Link to="/buyer/orders" className="mt-4 inline-block text-xs text-slate hover:text-heading">Pay later from My orders</Link>
+          </>)}
+        </div>))}
+      </State>
     </Wrap>
   );
 }

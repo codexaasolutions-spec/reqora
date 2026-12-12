@@ -21,7 +21,7 @@ const SellerProducts = named(seller, 'SellerProducts'); const SellerOffers = nam
 const SupplierOffers = named(() => import('./pages/Supplier'), 'SupplierOffers');
 const AdminUsers = named(admin, 'AdminUsers'); const AdminProducts = named(admin, 'AdminProducts'); const AdminCategories = named(admin, 'AdminCategories');
 const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(admin, 'AdminOffers'); const AdminSettings = named(admin, 'AdminSettings');
-const cartPage = () => import('./pages/Cart'); const Cart = named(cartPage, 'default'); const Checkout = named(cartPage, 'Checkout');
+const cartPage = () => import('./pages/Cart'); const Cart = named(cartPage, 'default'); const Checkout = named(cartPage, 'Checkout'); const Pay = named(cartPage, 'Pay');
 const Messages = lazy(() => import('./pages/Messages'));
 const extra = () => import('./pages/Extra');
 const BuyerCommunity = named(extra, 'BuyerCommunity'); const SellerInsights = named(extra, 'SellerInsights'); const Payouts = named(extra, 'Payouts'); const SellerReviews = named(extra, 'SellerReviews');
@@ -54,6 +54,7 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/cart" element={<Cart />} />
         <Route path="/checkout" element={<Checkout />} />
+        <Route path="/pay" element={<Pay />} />
         <Route path="*" element={<NotFound />} />
       </Route>
 
