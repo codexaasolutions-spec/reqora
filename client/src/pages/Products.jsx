@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
-import { Search, SlidersHorizontal, X, ArrowRight, Store, MapPin, ShieldCheck, Package, ChevronRight, Star, Minus, Plus, ShoppingCart, MessageSquare, Flag, CheckCircle2 } from 'lucide-react';
+import { Search, SlidersHorizontal, X, ArrowRight, Store, MapPin, ShieldCheck, Package, ChevronRight, Star, Minus, Plus, ShoppingCart, MessageSquare, Flag, CheckCircle2, Truck, Wallet, RotateCcw } from 'lucide-react';
 import useFetch from '../lib/useFetch';
 import api, { money, img, errMsg, dateFmt, label } from '../lib/api';
 import { State, Empty, Pager, Modal, Field } from '../components/ui';
@@ -215,9 +215,19 @@ export function ProductDetail() {
   const { id } = useParams(); const { user } = useAuth(); const cart = useCart(); const toast = useToast(); const nav = useNavigate(); const loc = useLocation();
   const d = useFetch(`/products/${id}`);
   const p = d.data?.product;
+  const settings = useFetch('/public/settings');
+  const fee = settings.data?.settings?.deliveryFee ?? settings.data?.deliveryFee;
+  const testPay = (settings.data?.settings?.paymentMode ?? settings.data?.paymentMode) === 'test';
   const [qty, setQty] = useState(1);
+  const [choice, setChoice] = useState({});
+  useEffect(() => { setChoice({}); setQty(1); }, [id]);
   const canBuy = !user || user.role === 'buyer';
-  const addToCart = (go) => { cart.add(p, qty); if (go) nav('/checkout'); else toast(`${p.name} added to cart`); };
+  const missing = (p?.variants || []).find((g) => !choice[g.name]);
+  const addToCart = (go) => {
+    if (missing) { toast(`Choose a ${missing.name.toLowerCase()} first`, 'error'); document.getElementById('product-options')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+    const picked = Object.fromEntries((p.variants || []).map((g) => [g.name, choice[g.name]]));
+    cart.add(p, qty, picked); if (go) nav('/checkout'); else toast(`${p.name} added to cart`);
+  };
   const chat = async () => {
     if (!user) return nav('/login', { state: { from: loc.pathname } });
     try { const { data } = await api.post('/chats', { kind: 'product', id: p._id }); nav(`/buyer/messages/${data.conversation._id}`); } catch (x) { toast(errMsg(x), 'error'); }
@@ -245,6 +255,15 @@ export function ProductDetail() {
               {p.rating?.count > 0 && <a href="#reviews" className="mt-3 inline-flex items-center gap-2 text-sm text-slate hover:text-heading"><Stars value={p.rating.avg} /> <span className="tnum">{p.rating.avg} · {p.rating.count} {p.rating.count === 1 ? 'review' : 'reviews'}</span></a>}
               {p.description && <p className="mt-6 whitespace-pre-line leading-relaxed text-slate">{p.description}</p>}
 
+              {p.variants?.length > 0 && (
+                <div id="product-options" className="mt-8 space-y-5">{p.variants.map((g) => (
+                  <fieldset key={g.name}>
+                    <legend className="mb-2 text-sm text-slate">{g.name}{choice[g.name] && <>: <span className="font-medium text-heading">{choice[g.name]}</span></>}</legend>
+                    <div className="flex flex-wrap gap-2">{g.options.map((o) => (
+                      <button key={o} type="button" aria-pressed={choice[g.name] === o} onClick={() => setChoice({ ...choice, [g.name]: o })}
+                        className={`min-h-[44px] rounded-lg border px-4 text-sm font-medium transition ${choice[g.name] === o ? 'border-heading bg-heading text-white' : 'border-line bg-surface text-heading hover:border-heading'}`}>{o}</button>))}</div>
+                  </fieldset>))}</div>)}
+
               {canBuy && p.stock > 0 && (
                 <div className="mt-8 flex flex-wrap items-center gap-3">
                   <div className="inline-flex items-center rounded-lg border border-line bg-surface">
@@ -258,7 +277,7 @@ export function ProductDetail() {
               {p.stock === 0 && <p className="mt-8 rounded-xl border border-line bg-surface-2 p-4 text-sm text-slate">This item is out of stock. Post a request below and sellers can offer it to you.</p>}
 
               <dl className="mt-8 divide-y divide-line border-y border-line text-sm">
-                {[['Brand', p.brand || '—'], ['Condition', label(p.condition || 'new')], ['Category', p.category?.name || '—'], ['SKU', p.sku || '—'], ['Delivery', p.stock > 0 ? 'Ships from the seller, cash on delivery' : 'On request'], ['Returns', 'Raise a dispute from your order if the item is not as described']].map(([k, v]) => (
+                {[['Brand', p.brand || '—'], ['Condition', label(p.condition || 'new')], ['Category', p.category?.name || '—'], ['SKU', p.sku || '—']].map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 py-3"><dt className="text-ink-faint">{k}</dt><dd className="truncate font-medium text-heading">{v}</dd></div>))}
               </dl>
 
@@ -279,8 +298,26 @@ export function ProductDetail() {
                 <p className="mt-1 text-sm text-slate">Post a request and sellers, including this one, can send you competing offers.</p>
                 <Link to={`/buyer/requests/new?title=${encodeURIComponent(p.name)}`} className="btn-secondary mt-4">Post a request <ArrowRight size={15} /></Link>
               </div>
-              <div className="mt-4 flex items-center justify-between gap-3"><p className="flex items-center gap-2 text-xs text-ink-faint"><Package size={13} /> Cash on delivery. Online payments are not connected yet.</p><ReportButton type="product" id={p._id} /></div>
+              <div className="mt-4 flex justify-end"><ReportButton type="product" id={p._id} /></div>
             </div>
+          </div>
+          <div className="mt-20 grid gap-10 border-t border-line pt-12 lg:grid-cols-2">
+            <section>
+              <h2 className="text-2xl">Specifications</h2>
+              {p.specs?.length ? (
+                <table className="mt-6 w-full text-sm"><tbody className="divide-y divide-line border-y border-line">{p.specs.map((x, i) => (
+                  <tr key={i}><th scope="row" className="w-2/5 py-3 pr-4 text-left font-normal text-ink-faint">{x.label}</th><td dir="auto" className="py-3 font-medium text-heading">{x.value}</td></tr>))}</tbody></table>
+              ) : <p className="mt-4 text-sm text-slate">The seller has not added specifications. Use chat to ask about details.</p>}
+            </section>
+            <section>
+              <h2 className="text-2xl">Delivery & returns</h2>
+              <ul className="mt-6 space-y-4 text-sm">
+                <li className="flex gap-3"><Truck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Delivery</p><p className="text-slate">Ships from the seller{p.seller?.city ? ` in ${p.seller.city}` : ''}. {fee !== undefined ? <>Delivery fee <span className="tnum font-medium text-heading">{money(fee)}</span> per seller, shown again at checkout.</> : 'The delivery fee is shown at checkout.'}</p></div></li>
+                <li className="flex gap-3"><Wallet size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Payment</p><p className="text-slate">Cash on delivery{testPay ? '. JazzCash, Easypaisa and card run in test mode only.' : '.'}</p></div></li>
+                <li className="flex gap-3"><RotateCcw size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Returns</p><p dir="auto" className="whitespace-pre-line text-slate">{p.returnPolicy || 'This seller has not set a return policy. Ask in chat before you buy.'}</p></div></li>
+                <li className="flex gap-3"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">If something goes wrong</p><p className="text-slate">After delivery you can open a dispute from your order and an admin will review it.</p></div></li>
+              </ul>
+            </section>
           </div>
           <section id="reviews" className="mt-20 border-t border-line pt-12">
             <h2 className="text-2xl">Customer reviews</h2>
@@ -306,6 +343,15 @@ export function ProductDetail() {
                 <Link to={`/products?category=${p.category?._id}`} className="hidden items-center gap-1 text-sm font-medium text-cobalt-300 hover:text-heading sm:flex">More in {p.category?.name} <ArrowRight size={14} /></Link></div>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{d.data.related.map((r) => <ProductCard key={r._id} p={{ ...r, category: r.category?.name ? r.category : p.category }} />)}</div>
             </section>)}
+          {canBuy && p.stock > 0 && (
+            <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-ivory/95 px-4 py-3 backdrop-blur lg:hidden">
+              <div className="mx-auto flex max-w-md items-center gap-3">
+                <div className="min-w-0 flex-1"><p className="tnum font-semibold text-heading">{money(p.price)}</p><p className="truncate text-xs text-slate">{missing ? `Choose ${missing.name.toLowerCase()}` : `Qty ${qty}`}</p></div>
+                <button className="btn-secondary h-11 px-3" onClick={() => addToCart(false)} aria-label="Add to cart"><ShoppingCart size={17} /></button>
+                <button className="btn-primary h-11" onClick={() => addToCart(true)}>Buy now</button>
+              </div>
+            </div>)}
+          {canBuy && p.stock > 0 && <div className="h-20 lg:hidden" aria-hidden="true" />}
         </>)}
       </State>
     </div>

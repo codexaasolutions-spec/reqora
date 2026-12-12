@@ -42,16 +42,28 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
   if (method !== 'cod' && !(ONLINE.includes(method) && settings.paymentMode === 'test')) throw new ApiError(400, 'This payment method is not available right now');
   const online = method !== 'cod';
 
-  const merged = new Map();
+  // merged: total quantity per product (stock is shared by all variants); parsed keeps each cart line.
+  const merged = new Map(); const parsed = [];
   for (const l of lines) {
     const q = num(l.quantity, 'Quantity', { min: 1, integer: true });
     merged.set(String(l.product), (merged.get(String(l.product)) || 0) + q);
+    parsed.push({ product: String(l.product), quantity: q, variant: l.variant && typeof l.variant === 'object' ? l.variant : {} });
   }
   const products = await Product.find({ _id: { $in: [...merged.keys()] } }).populate('seller', 'status');
   if (products.length !== merged.size) throw new ApiError(409, 'Some items in your cart are no longer available');
   for (const p of products) {
     if (p.status !== 'active' || p.approval === 'pending' || p.approval === 'rejected' || p.seller?.status === 'suspended') throw new ApiError(409, `${p.name} is no longer available`);
     if (p.stock < merged.get(String(p._id))) throw new ApiError(409, `Only ${p.stock} of ${p.name} left in stock`);
+  }
+  // Every option group must have a valid choice; the choice is stored as readable text on the order line.
+  const byId = new Map(products.map((p) => [String(p._id), p]));
+  for (const l of parsed) {
+    const p = byId.get(l.product);
+    l.label = (p.variants || []).map((g) => {
+      const pickd = l.variant[g.name];
+      if (!g.options.includes(pickd)) throw new ApiError(400, `Choose a ${g.name.toLowerCase()} for ${p.name}`);
+      return `${g.name}: ${pickd}`;
+    }).join(' · ') || undefined;
   }
 
   const reserved = [];
@@ -64,10 +76,13 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
       reserved.push([p._id, q]);
     }
     const bySeller = new Map();
-    for (const p of products) {
-      const k = sid(p.seller);
+    for (const l of parsed) {
+      const p = byId.get(l.product); const k = sid(p.seller);
       if (!bySeller.has(k)) bySeller.set(k, []);
-      bySeller.get(k).push({ product: p._id, title: p.name, image: p.image, quantity: merged.get(String(p._id)), unitPrice: p.price });
+      const lines2 = bySeller.get(k);
+      const same = lines2.find((x) => String(x.product) === l.product && x.variant === l.label);
+      if (same) same.quantity += l.quantity;
+      else lines2.push({ product: p._id, title: p.name, image: p.image, variant: l.label, quantity: l.quantity, unitPrice: p.price });
     }
     const orders = [];
     for (const [seller, items] of bySeller) {

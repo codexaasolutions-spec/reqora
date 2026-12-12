@@ -49,6 +49,10 @@ const productSchema = new Schema({
   gallery: [String],   // up to 5 extra photos shown as thumbnails on the product page
   sku: { type: String, trim: true, maxlength: 60 },
   condition: { type: String, enum: ['new', 'used', 'refurbished'], default: 'new' },
+  // Option groups the buyer picks from, e.g. { name: 'Colour', options: ['Black', 'Blue'] }. Price and stock are shared.
+  variants: [new Schema({ name: { type: String, trim: true, maxlength: 40 }, options: [{ type: String, trim: true, maxlength: 40 }] }, { _id: false })],
+  specs: [new Schema({ label: { type: String, trim: true, maxlength: 60 }, value: { type: String, trim: true, maxlength: 200 } }, { _id: false })],
+  returnPolicy: { type: String, trim: true, maxlength: 600 },
   status: { type: String, enum: ['active', 'archived', 'suspended'], default: 'active', index: true },
   // Listing review by an admin. Products created before approvals existed have no value and count as approved.
   approval: { type: String, enum: ['pending', 'approved', 'rejected'], index: true },
@@ -122,7 +126,7 @@ const orderSchema = new Schema({
   sourcingOffer: oid('SourcingOffer'),
   // Immutable snapshot of what was bought.
   item: { title: String, description: String, quantity: Number, unitPrice: Number },
-  items: [new Schema({ product: oid('Product'), title: String, image: String, quantity: Number, unitPrice: Number, reviewed: { type: Boolean, default: false } }, { _id: false })],
+  items: [new Schema({ product: oid('Product'), title: String, image: String, variant: String, quantity: Number, unitPrice: Number, reviewed: { type: Boolean, default: false } }, { _id: false })],
   subtotal: Number,
   deliveryFee: { type: Number, default: 0 },
   total: { type: Number, required: true },

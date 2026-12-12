@@ -19,10 +19,18 @@ function ProductForm({ product, cats, onDone }) {
   const room = 5 - keep.length - extra.length;
   const addExtra = (e) => { const picked = [...e.target.files].slice(0, Math.max(0, room)); if (e.target.files.length > picked.length) toast('A product can have up to 5 extra photos', 'error'); setExtra([...extra, ...picked]); e.target.value = ''; };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // Option groups are edited as "Colour" + "Black, Blue, Red"; specs as label/value rows.
+  const [variants, setVariants] = useState((product?.variants || []).map((v) => ({ name: v.name, options: v.options.join(', ') })));
+  const [specs, setSpecs] = useState(product?.specs?.length ? product.specs.map((x) => ({ ...x })) : []);
+  const [returnPolicy, setReturnPolicy] = useState(product?.returnPolicy || '');
+  const editRow = (list, setList, i, k) => (e) => setList(list.map((r, j) => (j === i ? { ...r, [k]: e.target.value } : r)));
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
       const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file); else if (url.trim()) fd.append('imageUrl', url.trim());
+      fd.append('variants', JSON.stringify(variants.map((v) => ({ name: v.name.trim(), options: v.options.split(',').map((o) => o.trim()).filter(Boolean) })).filter((v) => v.name && v.options.length)));
+      fd.append('specs', JSON.stringify(specs.filter((x) => x.label.trim() && x.value.trim())));
+      fd.append('returnPolicy', returnPolicy.trim());
       extra.forEach((x) => fd.append('gallery', x)); if (product) fd.append('keepGallery', JSON.stringify(keep));
       product ? await api.put(`/products/${product._id}`, fd) : await api.post('/products', fd);
       toast(product ? 'Product updated' : 'Product added'); onDone();
@@ -56,6 +64,28 @@ function ProductForm({ product, cats, onDone }) {
           <Field label="SKU (optional)"><input className="input" value={f.sku} onChange={set('sku')} placeholder="e.g. HP-840-G5-16" /></Field>
           <Field label="Condition"><select className="input" value={f.condition} onChange={set('condition')}><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></Field>
         </div>
+        <div>
+          <div className="mb-2 flex items-center justify-between"><p className="text-sm font-semibold text-heading">Options <span className="font-normal text-slate">(e.g. Colour, Size)</span></p>{variants.length < 3 && <button type="button" className="btn-ghost btn-sm" onClick={() => setVariants([...variants, { name: '', options: '' }])}><Plus size={13} /> Add option</button>}</div>
+          {variants.length === 0 && <p className="text-xs text-slate">No options. Buyers order the product as listed.</p>}
+          <div className="space-y-2">{variants.map((v, i) => (
+            <div key={i} className="grid grid-cols-[110px_1fr_auto] gap-2">
+              <input className="input" placeholder="Colour" aria-label="Option name" value={v.name} onChange={editRow(variants, setVariants, i, 'name')} />
+              <input className="input" placeholder="Black, Blue, Red" aria-label="Choices, separated by commas" value={v.options} onChange={editRow(variants, setVariants, i, 'options')} />
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-lg border border-line text-slate hover:text-rose-700" aria-label="Remove option" onClick={() => setVariants(variants.filter((_, j) => j !== i))}><X size={15} /></button>
+            </div>))}</div>
+          {variants.length > 0 && <p className="mt-1.5 text-xs text-slate">Separate choices with commas. All choices share the same price and stock.</p>}
+        </div>
+        <div>
+          <div className="mb-2 flex items-center justify-between"><p className="text-sm font-semibold text-heading">Specifications</p><button type="button" className="btn-ghost btn-sm" onClick={() => setSpecs([...specs, { label: '', value: '' }])}><Plus size={13} /> Add row</button></div>
+          {specs.length === 0 && <p className="text-xs text-slate">Add details like RAM, screen size, material or warranty.</p>}
+          <div className="space-y-2">{specs.map((x, i) => (
+            <div key={i} className="grid grid-cols-[140px_1fr_auto] gap-2">
+              <input className="input" placeholder="RAM" aria-label="Specification name" value={x.label} onChange={editRow(specs, setSpecs, i, 'label')} />
+              <input className="input" placeholder="16 GB DDR4" aria-label="Specification value" value={x.value} onChange={editRow(specs, setSpecs, i, 'value')} />
+              <button type="button" className="grid h-11 w-11 place-items-center rounded-lg border border-line text-slate hover:text-rose-700" aria-label="Remove row" onClick={() => setSpecs(specs.filter((_, j) => j !== i))}><X size={15} /></button>
+            </div>))}</div>
+        </div>
+        <Field label="Return policy (optional)" hint="Shown on the product page, e.g. 7-day return if the item is unused and in its box"><textarea className="input" rows={2} maxLength={600} value={returnPolicy} onChange={(e) => setReturnPolicy(e.target.value)} /></Field>
         {product?.approval === 'rejected' && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">Rejected: {product.rejectionReason}. Saving your changes sends it for review again.</p>}
         <div className="flex justify-end gap-2 border-t border-line pt-4"><button className="btn-primary" disabled={busy}>{busy ? 'Saving...' : product ? 'Save changes' : 'Add product'}</button></div>
       </div>

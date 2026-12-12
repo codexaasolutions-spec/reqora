@@ -70,7 +70,7 @@ export default function OrderDetail() {
                 <ul className="-mt-1 divide-y divide-line">{o.items.map((i) => (
                   <li key={String(i.product)} className="flex items-center gap-4 py-3">
                     <Link to={`/products/${i.product}`} className="h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-surface-2">{i.image && <img src={img(i.image, 200, '1:1')} alt="" className="h-full w-full object-cover" />}</Link>
-                    <div className="min-w-0 flex-1"><Link to={`/products/${i.product}`} className="truncate font-medium text-heading hover:text-cobalt-700">{i.title}</Link><p className="tnum text-xs text-ink-faint">{i.quantity} × {money(i.unitPrice)}</p></div>
+                    <div className="min-w-0 flex-1"><Link to={`/products/${i.product}`} className="truncate font-medium text-heading hover:text-cobalt-700">{i.title}</Link>{i.variant && <p className="text-xs text-slate">{i.variant}</p>}<p className="tnum text-xs text-ink-faint">{i.quantity} × {money(i.unitPrice)}</p></div>
                     <span className="tnum font-medium text-heading">{money(i.quantity * i.unitPrice)}</span>
                     {user.role === 'buyer' && ['delivered', 'completed'].includes(o.status) && !i.reviewed && <button className="btn-secondary btn-sm" onClick={() => setReview({ product: i.product, title: i.title, rating: 5, comment: '' })}><Star size={13} /> Review</button>}
                   </li>))}</ul>

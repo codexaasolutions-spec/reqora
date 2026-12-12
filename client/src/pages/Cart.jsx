@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCircle2, Store, Lock, XCircle, FlaskConical, Smartphone, CreditCard, Banknote } from 'lucide-react';
 import api, { errMsg, money, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
-import { useCart } from '../context/CartContext';
+import { useCart, lineKey } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Empty, Field, State } from '../components/ui';
@@ -52,18 +52,18 @@ export default function Cart() {
               <section key={g.seller} className="panel overflow-hidden">
                 <p className="flex items-center gap-2 border-b border-line px-5 py-3 text-sm font-medium text-heading"><Store size={15} className="text-ink-faint" /> {g.sellerName}</p>
                 <ul className="divide-y divide-line">{g.items.map((i) => (
-                  <li key={i.product} className="flex gap-4 p-5">
+                  <li key={lineKey(i)} className="flex gap-4 p-5">
                     <Link to={`/products/${i.product}`} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">{i.image && <img src={img(i.image, 300, '1:1')} alt="" className="h-full w-full object-cover" />}</Link>
                     <div className="min-w-0 flex-1">
                       <Link to={`/products/${i.product}`} className="line-clamp-2 font-medium text-heading hover:text-cobalt-700">{i.name}</Link>
-                      <p className="tnum mt-1 text-sm text-slate">{money(i.price)} each</p>
+                      {i.variantLabel && <p className="mt-0.5 text-xs text-slate">{i.variantLabel}</p>}<p className="tnum mt-1 text-sm text-slate">{money(i.price)} each</p>
                       <div className="mt-3 flex items-center gap-3">
                         <div className="inline-flex items-center rounded-lg border border-line">
-                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.quantity <= 1} onClick={() => update(i.product, i.quantity - 1)} aria-label="Decrease quantity"><Minus size={14} /></button>
+                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.quantity <= 1} onClick={() => update(lineKey(i), i.quantity - 1)} aria-label="Decrease quantity"><Minus size={14} /></button>
                           <span className="tnum w-8 text-center text-sm font-medium">{i.quantity}</span>
-                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.stock && i.quantity >= i.stock} onClick={() => update(i.product, i.quantity + 1)} aria-label="Increase quantity"><Plus size={14} /></button>
+                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.stock && i.quantity >= i.stock} onClick={() => update(lineKey(i), i.quantity + 1)} aria-label="Increase quantity"><Plus size={14} /></button>
                         </div>
-                        <button className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline" onClick={() => remove(i.product)}><Trash2 size={13} /> Remove</button>
+                        <button className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline" onClick={() => remove(lineKey(i))}><Trash2 size={13} /> Remove</button>
                       </div>
                     </div>
                     <p className="tnum shrink-0 font-semibold text-heading">{money(i.price * i.quantity)}</p>
@@ -106,7 +106,7 @@ export function Checkout() {
     if (!address.trim()) return toast('Enter a delivery address', 'error');
     setBusy(true);
     try {
-      const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method });
+      const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity, variant: i.variant || {} })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method });
       clear();
       if (method !== 'cod') nav(`/pay?orders=${data.orders.map((o) => o._id).join(',')}`);
       else { setDone(data.orders); window.scrollTo(0, 0); }
@@ -142,7 +142,7 @@ export function Checkout() {
               <div key={g.seller} className="mb-4 last:mb-0">
                 <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">{g.sellerName} · ships separately</p>
                 <ul className="divide-y divide-line rounded-xl border border-line">{g.items.map((i) => (
-                  <li key={i.product} className="flex items-center justify-between gap-3 px-4 py-3 text-sm"><span className="min-w-0 truncate text-heading">{i.name} <span className="text-ink-faint">× {i.quantity}</span></span><span className="tnum shrink-0 font-medium">{money(i.price * i.quantity)}</span></li>))}</ul>
+                  <li key={lineKey(i)} className="flex items-center justify-between gap-3 px-4 py-3 text-sm"><span className="min-w-0 truncate text-heading">{i.name}{i.variantLabel && <span className="text-slate"> ({i.variantLabel})</span>} <span className="text-ink-faint">× {i.quantity}</span></span><span className="tnum shrink-0 font-medium">{money(i.price * i.quantity)}</span></li>))}</ul>
               </div>))}
           </section>
         </div>

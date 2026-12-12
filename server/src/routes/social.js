@@ -133,7 +133,8 @@ reviews.post('/', allow('buyer'), wrap(async (req, res) => {
     const item = order.items.find((i) => same(i.product, req.body.product));
     if (!item) throw new ApiError(400, 'Choose a product from this order');
     if (item.reviewed) throw new ApiError(409, 'You already reviewed this product');
-    product = item.product; item.reviewed = true;
+    product = item.product;
+    order.items.forEach((i) => { if (same(i.product, product)) i.reviewed = true; }); // one review covers every variant line of the product
     order.reviewed = order.items.every((i) => i.reviewed);
   } else {
     if (order.reviewed) throw new ApiError(409, 'You already reviewed this order');

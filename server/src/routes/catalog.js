@@ -63,6 +63,20 @@ function productFields(body) {
   if (f.price !== undefined) f.price = num(f.price, 'Price');
   if (f.stock !== undefined) f.stock = num(f.stock, 'Stock', { integer: true });
   if (f.lowStockThreshold !== undefined) f.lowStockThreshold = num(f.lowStockThreshold, 'Low stock threshold', { integer: true });
+  if (body.returnPolicy !== undefined) f.returnPolicy = String(body.returnPolicy).trim().slice(0, 600);
+  // Variants and specifications arrive as JSON strings because the form is multipart.
+  const list = (key) => {
+    if (body[key] === undefined) return undefined;
+    try { const v = JSON.parse(body[key]); if (!Array.isArray(v)) throw new Error(); return v; } catch { throw new ApiError(400, `Invalid ${key}`); }
+  };
+  const variants = list('variants');
+  if (variants) {
+    f.variants = variants.map((v) => ({ name: String(v?.name || '').trim().slice(0, 40), options: [...new Set((Array.isArray(v?.options) ? v.options : []).map((o) => String(o).trim().slice(0, 40)).filter(Boolean))].slice(0, 20) }))
+      .filter((v) => v.name && v.options.length).slice(0, 3);
+    if (new Set(f.variants.map((v) => v.name.toLowerCase())).size !== f.variants.length) throw new ApiError(400, 'Each option group needs a different name');
+  }
+  const specs = list('specs');
+  if (specs) f.specs = specs.map((s) => ({ label: String(s?.label || '').trim().slice(0, 60), value: String(s?.value || '').trim().slice(0, 200) })).filter((s) => s.label && s.value).slice(0, 30);
   return f;
 }
 
