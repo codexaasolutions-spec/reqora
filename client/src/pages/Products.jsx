@@ -8,6 +8,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useT } from '../context/LangContext';
+import { EMPTY_PRODUCT_FILTERS, readProductFilters, writeProductFilters } from '../lib/productFilters';
 
 export const Stars = ({ value = 0, size = 13 }) => (
   <span className="inline-flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
@@ -58,24 +59,22 @@ export const ProductCard = ({ p }) => {
 export const ProductCardSkeleton = () => <div><div className="skeleton aspect-[4/5] rounded-[20px]" /><div className="mt-4 flex justify-between gap-4"><div className="flex-1"><div className="skeleton h-4 w-4/5" /><div className="skeleton mt-2 h-3 w-1/3" /></div><div className="skeleton h-4 w-16" /></div></div>;
 
 const SORTS = [['newest', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['rating', 'Top rated']];
-const EMPTY_F = { q: '', category: '', minPrice: '', maxPrice: '', sort: 'newest', inStock: false, brand: '', minRating: '', condition: '', page: 1 };
+const EMPTY_F = EMPTY_PRODUCT_FILTERS;
 
 export default function Products() {
-  const [params] = useSearchParams();
-  const fromUrl = () => ({ ...EMPTY_F, q: params.get('q') || '', category: params.get('category') || '', brand: params.get('brand') || '' });
-  const [f, setF] = useState(fromUrl);
+  const [params, setParams] = useSearchParams();
+  const f = readProductFilters(params);
   const [draft, setDraft] = useState(f);
-  // A new search from the header (or a suggestion) while already on this page.
-  const urlKey = params.toString();
-  useEffect(() => { const next = fromUrl(); setF(next); setDraft(next); }, [urlKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The URL owns applied filters; Back/Forward, refresh and shared links restore the whole selection.
+  useEffect(() => { setDraft(readProductFilters(params)); }, [params]);
   const [drawer, setDrawer] = useState(false);
   const [drawerMounted, drawerState] = usePresence(drawer, 260);
   const cats = useFetch('/categories');
   const list = useFetch('/products', { ...f, inStock: f.inStock || undefined, brand: f.brand || undefined, minRating: f.minRating || undefined, condition: f.condition || undefined });
   const brands = useFetch('/products/brands', { category: f.category || undefined });
-  useEffect(() => { const n = { ...f, q: params.get('q') || '', category: params.get('category') || '', page: 1 }; setF(n); setDraft(n); }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
-  const apply = (e, over) => { e?.preventDefault(); const n = { ...draft, ...over, page: 1 }; setDraft(n); setF(n); setDrawer(false); };
-  const reset = () => { const n = { ...EMPTY_F }; setDraft(n); setF(n); };
+  const commit = (next) => { setDraft(next); setParams(writeProductFilters(next, params)); };
+  const apply = (e, over) => { e?.preventDefault(); commit({ ...draft, ...over, page: 1 }); setDrawer(false); };
+  const reset = () => commit({ ...EMPTY_F });
   const catName = cats.data?.items.find((c) => c._id === f.category)?.name;
   const activeFilters = [f.category && ['category', catName || 'Category'], f.minPrice && ['minPrice', `From Rs ${f.minPrice}`], f.maxPrice && ['maxPrice', `Up to Rs ${f.maxPrice}`], f.inStock && ['inStock', 'In stock'], f.brand && ['brand', f.brand], f.minRating && ['minRating', `${f.minRating}★ & up`], f.condition && ['condition', label(f.condition)]].filter(Boolean);
 
@@ -156,7 +155,7 @@ export default function Products() {
             </div>
             <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request</Link>} />}>
               <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
-              <Pager page={f.page} pages={list.data?.pages} onChange={(page) => setF({ ...f, page })} />
+              <Pager page={f.page} pages={list.data?.pages} onChange={(page) => commit({ ...f, page })} />
               <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-6">
                 <div><p className="font-medium text-heading">Can&apos;t find the product you&apos;re looking for?</p><p className="mt-1 text-sm text-slate">Post a request and sellers will send you offers.</p></div>
                 <Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request <ArrowRight size={15} /></Link>
