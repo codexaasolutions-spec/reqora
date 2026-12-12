@@ -8,7 +8,7 @@ const historySchema = new Schema({
 }, { _id: false });
 
 export const REQUEST_STATUSES = ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received', 'ordered', 'completed', 'cancelled', 'expired'];
-export const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
+export const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'out_for_delivery', 'delivered', 'completed', 'cancelled', 'returned'];
 
 const userSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -99,6 +99,7 @@ const offerSchema = new Schema({
   deliveryDays: { type: Number, required: true, min: 0 },
   description: { type: String, trim: true, maxlength: 2000 },
   status: { type: String, enum: ['pending', 'accepted', 'rejected', 'withdrawn'], default: 'pending', index: true },
+  edited: Boolean,   // seller changed the terms after sending it
 }, opts);
 offerSchema.index({ request: 1, seller: 1 }, { unique: true, partialFilterExpression: { status: 'pending' } });
 
@@ -140,6 +141,12 @@ const orderSchema = new Schema({
   // No payment gateway is connected: seller records payment manually (e.g. cash on delivery / bank transfer).
   paymentStatus: { type: String, enum: ['awaiting_payment', 'paid', 'refunded'], default: 'awaiting_payment' },
   trackingNote: String,
+  // Buyer return after delivery: requested -> approved (buyer sends it back) -> refunded, or rejected.
+  returnRequest: {
+    status: { type: String, enum: ['requested', 'approved', 'rejected', 'refunded'] },
+    reason: String, details: { type: String, maxlength: 2000 }, response: { type: String, maxlength: 1000 },
+    refundAmount: Number, requestedAt: Date, updatedAt: Date,
+  },
   statusHistory: [historySchema],
 }, opts);
 

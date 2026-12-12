@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Plus, ImagePlus, X, MapPin, ArrowUpRight, Search } from 'lucide-react';
+import { Plus, ImagePlus, X, MapPin, ArrowUpRight, Search, Check, ArrowLeft, ArrowRight } from 'lucide-react';
 import api, { errMsg, money, dateFmt, budgetRange } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
@@ -42,12 +42,16 @@ export function MyRequests() {
 }
 const Metric = ({ k, v }) => <div className="sm:min-w-[110px] sm:text-right"><p className="tnum text-[10px] uppercase tracking-[.06em] text-ink-faint">{k}</p><p className="mt-0.5 text-sm font-semibold text-heading">{v}</p></div>;
 
+const STEPS = ['Describe', 'Budget & specs', 'Images', 'Review'];
+
 export function CreateRequest() {
   const nav = useNavigate(); const toast = useToast(); const [sp] = useSearchParams();
   const cats = useFetch('/categories');
   const [f, setF] = useState({ title: sp.get('title') || '', description: '', category: '', quantity: 1, minBudget: '', budget: '', deliveryCity: '', brand: '', condition: 'any', specs: '' });
   const [file, setFile] = useState(null); const [preview, setPreview] = useState(''); const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState(1);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => { window.scrollTo({ top: 0, behavior: 'smooth' }); }, [step]);
   useEffect(() => { if (!file) { setPreview(''); return undefined; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
   const pick = (e) => {
     const x = e.target.files[0]; if (!x) return setFile(null);
@@ -56,7 +60,11 @@ export function CreateRequest() {
   };
   const submit = async (e) => {
     e.preventDefault();
+    // Steps 1-3 only move forward; the request is posted from the review step.
+    if (step === 1 && (!f.title.trim() || !f.description.trim())) { toast('Add a title and a description', 'error'); return; }
+    if (step === 2 && !(Number(f.quantity) >= 1)) { toast('Quantity must be at least 1', 'error'); return; }
     if (f.minBudget && f.budget && Number(f.minBudget) > Number(f.budget)) { toast('Minimum budget cannot be more than the maximum budget', 'error'); return; }
+    if (step < 4) { setStep(step + 1); return; }
     setBusy(true);
     try {
       const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file);
@@ -71,30 +79,36 @@ export function CreateRequest() {
       <PageHeader eyebrow="Sourcing" title="Request a quotation" subtitle="Tell sellers what you need. The more detail you give, the sharper the offers." />
       <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <form onSubmit={submit} className="rfq-form panel space-y-8 p-6 sm:p-8">
-          <Step n="01" t="What do you need?">
+          <ol className="flex items-center gap-2" aria-label="Steps">{STEPS.map((t, i) => (
+            <li key={t} className="flex flex-1 items-center gap-2">
+              <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-semibold ${i + 1 < step ? 'bg-cobalt text-white' : i + 1 === step ? 'bg-cobalt-50 text-heading ring-2 ring-cobalt' : 'bg-ivory-200 text-ink-faint'}`} aria-current={i + 1 === step ? 'step' : undefined}>{i + 1 < step ? <Check size={13} /> : i + 1}</span>
+              <span className={`hidden text-xs font-semibold sm:block ${i + 1 <= step ? 'text-heading' : 'text-ink-faint'}`}>{t}</span>
+              {i < STEPS.length - 1 && <span className={`h-px flex-1 ${i + 1 < step ? 'bg-cobalt' : 'bg-line'}`} />}
+            </li>))}</ol>
+          {step === 1 && <Step n="01" t="Describe your product">
             <Field label="Request title"><input className="input text-base" required maxLength={160} placeholder="e.g. Dell laptop, i5, 16GB RAM" value={f.title} onChange={set('title')} /></Field>
             <Field label="Describe what you need" hint="Write in English, Urdu or Roman Urdu. Say what it is for and anything that matters to you."><textarea dir="auto" className="input" rows={4} required value={f.description} onChange={set('description')} placeholder="e.g. Office ke liye laptop chahiye, battery achi ho, warranty ke sath" /></Field>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Preferred brand" hint="Optional"><input dir="auto" className="input" maxLength={80} placeholder="e.g. Dell, HP, any" value={f.brand} onChange={set('brand')} /></Field>
-              <Field label="Condition"><select className="input" value={f.condition} onChange={set('condition')}><option value="any">Any condition</option><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></Field>
-            </div>
-            <Field label="Specifications" hint="Optional · one per line, e.g. RAM: 16GB, Colour: black, Size: 15 inch"><textarea dir="auto" className="input" rows={3} maxLength={2000} value={f.specs} onChange={set('specs')} /></Field>
             <div role="group" aria-label="Category"><span className="label">Category</span>
               <div className="flex flex-wrap gap-2">
                 {[{ _id: '', name: 'Not sure' }, ...(cats.data?.items || [])].map((c) => (
                   <button type="button" key={c._id} onClick={() => setF({ ...f, category: c._id })} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line bg-pearl text-slate hover:border-line-strong'}`}>{c.name}</button>))}
               </div>
             </div>
-          </Step>
-          <Step n="02" t="Quantity, budget & delivery">
+          </Step>}
+          {step === 2 && <Step n="02" t="Budget & specifications">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Preferred brand" hint="Optional"><input dir="auto" className="input" maxLength={80} placeholder="e.g. Dell, HP, any" value={f.brand} onChange={set('brand')} /></Field>
+              <Field label="Condition"><select className="input" value={f.condition} onChange={set('condition')}><option value="any">Any condition</option><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></Field>
+            </div>
+            <Field label="Specifications" hint="Optional · one per line, e.g. RAM: 16GB, Colour: black, Size: 15 inch"><textarea dir="auto" className="input" rows={3} maxLength={2000} value={f.specs} onChange={set('specs')} /></Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Minimum budget (Rs)" hint="Optional · total for all units"><input className="input" type="number" min="0" value={f.minBudget} onChange={set('minBudget')} /></Field>
               <Field label="Maximum budget (Rs)" hint="Optional · total for all units"><input className="input" type="number" min="0" value={f.budget} onChange={set('budget')} /></Field>
               <Field label="Quantity"><input className="input" type="number" min="1" required value={f.quantity} onChange={set('quantity')} /></Field>
               <Field label="Delivery city"><input className="input" value={f.deliveryCity} onChange={set('deliveryCity')} /></Field>
             </div>
-          </Step>
-          <Step n="03" t="Reference image" sub="Optional · JPG, PNG or WebP up to 3 MB">
+          </Step>}
+          {step === 3 && <Step n="03" t="Reference image" sub="Optional · JPG, PNG or WebP up to 3 MB">
             {preview ? (
               <div className="relative h-48 w-full overflow-hidden rounded-2xl border border-line bg-ivory-200">
                 <img src={preview} alt="Reference preview" className="h-full w-full object-contain" />
@@ -106,10 +120,17 @@ export function CreateRequest() {
                 <span className="text-sm font-semibold text-heading">Click to upload a reference photo</span><span className="text-xs text-ink-faint">Helps sellers match exactly what you want</span>
                 <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} />
               </label>)}
-          </Step>
+          </Step>}
+          {step === 4 && <Step n="04" t="Review and publish" sub="Check the details. Go back to change anything.">
+            <dl className="divide-y divide-line rounded-xl border border-line text-sm">
+              {[['Title', f.title], ['Description', f.description], ['Category', catName || 'Not sure'], ['Brand', f.brand || 'Any'], ['Condition', f.condition === 'any' ? 'Any condition' : f.condition[0].toUpperCase() + f.condition.slice(1)], ['Specifications', f.specs || '—'], ['Quantity', f.quantity], ['Budget', budgetRange({ minBudget: Number(f.minBudget) || 0, budget: Number(f.budget) || 0 })], ['Delivery city', f.deliveryCity || '—'], ['Reference image', file ? file.name : 'None']].map(([k, v]) => (
+                <div key={k} className="grid grid-cols-[120px_1fr] gap-3 px-4 py-3"><dt className="text-ink-faint">{k}</dt><dd dir="auto" className="whitespace-pre-line break-words text-heading">{v}</dd></div>))}
+            </dl>
+          </Step>}
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
-            <p className="text-xs text-ink-faint">Sellers in matching categories are notified immediately.</p>
-            <button className="btn-primary px-6 py-3" disabled={busy}>{busy ? 'Posting...' : 'Post request'}</button>
+            {step > 1 ? <button type="button" className="btn-secondary" onClick={() => setStep(step - 1)}><ArrowLeft size={15} /> Back</button> : <p className="text-xs text-ink-faint">Step 1 of 4</p>}
+            {step < 4 ? <button className="btn-primary px-6 py-3">{step === 3 && !file ? 'Skip' : 'Next'} <ArrowRight size={15} /></button>
+              : <button className="btn-primary px-6 py-3" disabled={busy}>{busy ? 'Posting...' : 'Post request'}</button>}
           </div>
         </form>
 

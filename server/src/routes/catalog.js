@@ -42,6 +42,26 @@ r.get('/products/mine', protect, allow('seller'), wrap(async (req, res) => {
   res.json({ items });
 }));
 
+// Search-as-you-type: a few matching products, categories and brands.
+const LIVE = { status: 'active', approval: { $nin: ['pending', 'rejected'] } };
+r.get('/products/suggest', wrap(async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 60);
+  if (q.length < 2) return res.json({ products: [], categories: [], brands: [] });
+  const rx = new RegExp(escapeRegex(q), 'i');
+  const [products, categories, brands] = await Promise.all([
+    Product.find({ ...LIVE, name: rx }).select('name image price').sort('-rating.count -createdAt').limit(6).lean(),
+    Category.find({ active: true, name: rx }).select('name').limit(3).lean(),
+    Product.distinct('brand', { ...LIVE, brand: rx }),
+  ]);
+  res.json({ products, categories, brands: brands.filter(Boolean).slice(0, 3) });
+}));
+
+// Photo search runs in the browser: it needs each live product's photo to compare against.
+r.get('/products/visual', wrap(async (_req, res) => {
+  const items = await Product.find({ ...LIVE, image: { $nin: [null, ''] } }).select('name image price brand').sort('-createdAt').limit(400).lean();
+  res.json({ items });
+}));
+
 r.get('/products/:id', wrap(async (req, res) => {
   const p = await Product.findOne({ _id: req.params.id, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).populate('category', 'name').populate('seller', 'businessName name city createdAt status').lean();
   if (!p || p.seller?.status === 'suspended') throw new ApiError(404, 'Product not found');

@@ -13,8 +13,10 @@ const METHOD_NAME = { jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: 'Card'
 
 const SELLER_TRANSITIONS = {
   pending: ['confirmed', 'cancelled'], confirmed: ['processing', 'cancelled'],
-  processing: ['shipped', 'cancelled'], shipped: ['delivered'],
+  processing: ['shipped', 'cancelled'], shipped: ['out_for_delivery', 'delivered'], out_for_delivery: ['delivered'],
 };
+const RETURN_DAYS = 7;
+const RETURN_REASONS = ['Damaged or defective', 'Wrong item', 'Not as described', 'Missing parts', 'No longer needed', 'Other'];
 // Sellers fulfil offer and catalogue orders; suppliers fulfil orders from their accepted supplier offers.
 const FULFILLERS = ['seller', 'supplier'];
 
@@ -189,8 +191,8 @@ r.patch('/:id/status', allow(...FULFILLERS), wrap(async (req, res) => {
   if (!updated) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
   updated.statusHistory.push({ status: next, by: req.user._id, note: req.body.note, at: new Date() });
   await updated.save();
-  if (order.sourcingOffer && ['shipped', 'delivered'].includes(next)) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { fulfillment: next });
-  await notify(order.buyer._id, 'order_update', `Order ${order.orderNumber} is now ${next}`, `/buyer/orders/${order._id}`);
+  if (order.sourcingOffer && ['shipped', 'out_for_delivery', 'delivered'].includes(next)) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { fulfillment: next });
+  await notify(order.buyer._id, 'order_update', `Order ${order.orderNumber} is now ${next.replace(/_/g, ' ')}`, `/buyer/orders/${order._id}`);
   res.json({ order: updated });
 }));
 
@@ -224,6 +226,7 @@ r.post('/:id/complete', allow('buyer'), wrap(async (req, res) => {
   if (sid(order.buyer) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another buyer');
   const { commissionRate } = await getSettings();
   const commission = Math.round(((order.subtotal ?? order.total) * (Number(commissionRate) || 0)) / 100);
+  if (['requested', 'approved'].includes(order.returnRequest?.status)) throw new ApiError(409, 'This order has an open return request');
   const c = await Order.findOneAndUpdate({ _id: order._id, status: 'delivered' }, { status: 'completed', commission }, { new: true });
   if (!c) throw new ApiError(409, 'Only delivered orders can be marked complete');
   c.statusHistory.push({ status: 'completed', by: req.user._id, note: 'Buyer confirmed receipt', at: new Date() });
@@ -235,6 +238,53 @@ r.post('/:id/complete', allow('buyer'), wrap(async (req, res) => {
   if (order.sourcingOffer) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { fulfillment: 'delivered' });
   await notify(order.seller._id, 'order_update', `Order ${order.orderNumber} was confirmed received`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
   res.json({ order: c });
+}));
+
+// ---- Returns and refunds ----
+const deliveredAt = (o) => [...(o.statusHistory || [])].reverse().find((h) => h.status === 'delivered')?.at || o.updatedAt;
+
+r.post('/:id/return', allow('buyer'), wrap(async (req, res) => {
+  const order = await loadOrder(req);
+  if (sid(order.buyer) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another buyer');
+  if (!['delivered', 'completed'].includes(order.status)) throw new ApiError(409, 'You can ask for a return after the order is delivered');
+  if (order.returnRequest?.status) throw new ApiError(409, 'A return was already requested for this order');
+  if (Date.now() - new Date(deliveredAt(order)).getTime() > RETURN_DAYS * 86400000) throw new ApiError(409, `Returns are accepted within ${RETURN_DAYS} days of delivery. Open a dispute instead.`);
+  if (!RETURN_REASONS.includes(req.body.reason)) throw new ApiError(400, 'Choose a reason for the return');
+  const now = new Date();
+  order.returnRequest = { status: 'requested', reason: req.body.reason, details: String(req.body.details || '').trim().slice(0, 2000), requestedAt: now, updatedAt: now };
+  order.statusHistory.push({ status: order.status, by: req.user._id, note: `Return requested: ${req.body.reason}`, at: now });
+  await order.save();
+  await notify(order.seller._id, 'order_update', `Return requested for order ${order.orderNumber}`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
+  res.json({ order });
+}));
+
+// Seller: approve or reject the request, then confirm the item came back and the buyer was refunded.
+r.patch('/:id/return', allow(...FULFILLERS), wrap(async (req, res) => {
+  const order = await loadOrder(req);
+  ownFulfilment(order, req.user);
+  const rr = order.returnRequest; const { action } = req.body; const note = String(req.body.note || '').trim().slice(0, 1000);
+  const now = new Date();
+  if (action === 'approve' && rr?.status === 'requested') {
+    rr.status = 'approved'; rr.response = note || undefined;
+    order.statusHistory.push({ status: order.status, by: req.user._id, note: 'Return approved. Buyer to send the item back.', at: now });
+  } else if (action === 'reject' && rr?.status === 'requested') {
+    if (!note) throw new ApiError(400, 'Give the buyer a reason');
+    rr.status = 'rejected'; rr.response = note;
+    order.statusHistory.push({ status: order.status, by: req.user._id, note: `Return declined: ${note}`, at: now });
+  } else if (action === 'refund' && rr?.status === 'approved') {
+    const claimed = await Order.findOneAndUpdate({ _id: order._id, 'returnRequest.status': 'approved' }, { 'returnRequest.status': 'refunded' });
+    if (!claimed) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
+    rr.status = 'refunded'; rr.refundAmount = order.total; if (note) rr.response = note;
+    order.status = 'returned'; order.commission = 0; order.paymentStatus = 'refunded';
+    order.statusHistory.push({ status: 'returned', by: req.user._id, note: `Item received back. Refund of Rs ${order.total.toLocaleString('en-PK')} recorded.`, at: now });
+    // Returned catalogue items go back into stock.
+    await Promise.all((order.items || []).filter((i) => i.product).map((i) => Product.updateOne({ _id: i.product }, { $inc: { stock: i.quantity } })));
+  } else throw new ApiError(409, 'This action is not available for the return right now');
+  rr.updatedAt = now;
+  await order.save();
+  const msg = { approve: 'was approved. Send the item back to the seller.', reject: 'was declined by the seller.', refund: 'is complete and your refund was recorded.' }[action];
+  await notify(order.buyer._id, 'order_update', `Your return for order ${order.orderNumber} ${msg}`, `/buyer/orders/${order._id}`);
+  res.json({ order });
 }));
 
 export default r;

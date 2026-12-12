@@ -61,8 +61,12 @@ const EMPTY_F = { q: '', category: '', minPrice: '', maxPrice: '', sort: 'newest
 
 export default function Products() {
   const [params] = useSearchParams();
-  const [f, setF] = useState({ ...EMPTY_F, q: params.get('q') || '', category: params.get('category') || '' });
+  const fromUrl = () => ({ ...EMPTY_F, q: params.get('q') || '', category: params.get('category') || '', brand: params.get('brand') || '' });
+  const [f, setF] = useState(fromUrl);
   const [draft, setDraft] = useState(f);
+  // A new search from the header (or a suggestion) while already on this page.
+  const urlKey = params.toString();
+  useEffect(() => { const next = fromUrl(); setF(next); setDraft(next); }, [urlKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [drawer, setDrawer] = useState(false);
   const [drawerMounted, drawerState] = usePresence(drawer, 260);
   const cats = useFetch('/categories');

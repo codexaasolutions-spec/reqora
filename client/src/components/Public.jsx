@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User } from 'lucide-react';
 import BottomNav from './BottomNav';
+import SearchBox from './SearchBox';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
@@ -85,14 +86,7 @@ export function PublicLayout() {
   );
 }
 
-function MarketplaceSearch() {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState('');
-  return <form role="search" onSubmit={(event) => { event.preventDefault(); navigate(`/products${query.trim() ? `?q=${encodeURIComponent(query.trim())}` : ''}`); }} className="lux-header-search">
-    <button className="grid shrink-0 place-items-center text-ink-faint transition-colors hover:text-heading" aria-label="Submit marketplace search"><Search size={16} /></button>
-    <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label="Search marketplace" placeholder="Search" className="min-w-0 flex-1 bg-transparent py-2 text-[13.5px] text-heading outline-none placeholder:text-ink-faint" />
-  </form>;
-}
+const MarketplaceSearch = SearchBox;
 
 function Footer() {
   const cols = [

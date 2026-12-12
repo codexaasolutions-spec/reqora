@@ -28,7 +28,7 @@ dashboard.get('/', wrap(async (req, res) => {
       count(BuyerRequest, { buyer: u }),
       count(BuyerRequest, { buyer: u, status: { $in: ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'] } }),
       count(BuyerRequest, { buyer: u, status: { $in: ['offers_received'] } }),
-      count(Order, { buyer: u, status: { $nin: ['completed', 'cancelled'] } }),
+      count(Order, { buyer: u, status: { $nin: ['completed', 'cancelled', 'returned'] } }),
       count(Order, { buyer: u, status: 'completed' }),
     ]);
     stats = { totalRequests: total, activeRequests: active, awaitingDecision: withOffers, activeOrders, completedOrders };
@@ -38,7 +38,7 @@ dashboard.get('/', wrap(async (req, res) => {
       count(Product, { seller: u, status: 'active' }),
       Product.find({ seller: u, status: 'active', $expr: { $lte: ['$stock', '$lowStockThreshold'] } }).select('name stock').limit(10).lean(),
       count(Offer, { seller: u }), count(Offer, { seller: u, status: 'accepted' }), count(Offer, { seller: u, status: 'pending' }),
-      count(Order, { seller: u, status: { $nin: ['completed', 'cancelled', 'delivered'] } }),
+      count(Order, { seller: u, status: { $nin: ['completed', 'cancelled', 'returned', 'delivered'] } }),
       count(Order, { seller: u, status: 'completed' }),
       count(BuyerRequest, { status: { $in: ['open', 'offers_received'] } }),
       Order.aggregate([{ $match: { seller: u, status: { $ne: 'cancelled' }, paymentStatus: 'paid' } }, { $group: { _id: null, t: { $sum: '$total' } } }]),
@@ -51,7 +51,7 @@ dashboard.get('/', wrap(async (req, res) => {
       count(BuyerRequest, { status: { $in: ['supplier_sourcing', 'supplier_offers_received'] }, declinedBy: { $ne: u } }),
       count(SourcingOffer, { supplier: u, status: 'pending' }), count(SourcingOffer, { supplier: u, status: 'accepted' }),
       count(SourcingOffer, { supplier: u, status: 'accepted', fulfillment: 'delivered' }),
-      count(Order, { seller: u, status: { $nin: ['completed', 'cancelled'] } }),
+      count(Order, { seller: u, status: { $nin: ['completed', 'cancelled', 'returned'] } }),
     ]);
     stats = { availableRequests: available, pendingOffers: active, acceptedOffers: accepted, pendingFulfillment: accepted - delivered, completed: delivered, activeOrders: orders };
     recent = await SourcingOffer.find({ supplier: u }).sort('-createdAt').limit(5).populate('request', 'title').lean();
@@ -59,7 +59,7 @@ dashboard.get('/', wrap(async (req, res) => {
     const [users, buyers, sellers, suppliers, products, requests, activeRequests, offers, activeOrders, completedOrders, pendingUsers, gmv] = await Promise.all([
       count(User, {}), count(User, { role: 'buyer' }), count(User, { role: 'seller' }), count(User, { role: 'supplier' }),
       count(Product, {}), count(BuyerRequest, {}), count(BuyerRequest, { status: { $in: ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'] } }),
-      count(Offer, {}), count(Order, { status: { $nin: ['completed', 'cancelled'] } }), count(Order, { status: 'completed' }), count(User, { status: 'pending' }),
+      count(Offer, {}), count(Order, { status: { $nin: ['completed', 'cancelled', 'returned'] } }), count(Order, { status: 'completed' }), count(User, { status: 'pending' }),
       Order.aggregate([{ $match: { status: { $ne: 'cancelled' } } }, { $group: { _id: null, t: { $sum: '$total' } } }]),
     ]);
     const [pendingApprovals, openDisputes, openFlags, fulfilled, verifiedSellers, verifiedSuppliers, commission, pendingPayouts, months] = await Promise.all([

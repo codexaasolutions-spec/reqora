@@ -293,7 +293,7 @@ export function Profile() {
   );
 }
 
-const ORDER_TABS = [['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['processing', 'Processing'], ['shipped', 'Shipped'], ['delivered', 'Delivered'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+const ORDER_TABS = [['', 'All'], ['pending', 'Pending'], ['confirmed', 'Confirmed'], ['processing', 'Processing'], ['shipped', 'Shipped'], ['out_for_delivery', 'Out for delivery'], ['delivered', 'Delivered'], ['completed', 'Completed'], ['returned', 'Returned'], ['cancelled', 'Cancelled']];
 
 export function Orders() {
   const { user } = useAuth();

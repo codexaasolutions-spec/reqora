@@ -11,6 +11,7 @@ const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] 
 const products = () => import('./pages/Products'); const statics = () => import('./pages/Static');
 const auth = () => import('./pages/Auth'); const shared = () => import('./pages/Shared');
 const buyer = () => import('./pages/Buyer'); const seller = () => import('./pages/Seller'); const admin = () => import('./pages/Admin');
+const ImageSearch = lazy(() => import('./pages/ImageSearch'));
 const Products = named(products, 'default'); const ProductDetail = named(products, 'ProductDetail');
 const HowItWorks = named(statics, 'HowItWorks'); const Community = named(statics, 'Community'); const RoleLanding = named(statics, 'RoleLanding'); const NotFound = named(statics, 'NotFound');
 const Login = named(auth, 'Login'); const Register = named(auth, 'Register');
@@ -46,6 +47,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/products" element={<Products />} />
         <Route path="/products/:id" element={<ProductDetail />} />
+        <Route path="/image-search" element={<ImageSearch />} />
         <Route path="/how-it-works" element={<HowItWorks />} />
         <Route path="/community" element={<Community />} />
         <Route path="/sellers" element={<RoleLanding role="seller" />} />

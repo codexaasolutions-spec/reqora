@@ -28,8 +28,11 @@ r.patch('/:id', allow('seller'), wrap(async (req, res) => {
   if (req.body.price !== undefined) o.price = num(req.body.price, 'Price');
   if (req.body.quantity !== undefined) o.quantity = num(req.body.quantity, 'Quantity', { min: 1, integer: true });
   if (req.body.deliveryDays !== undefined) o.deliveryDays = num(req.body.deliveryDays, 'Delivery days', { integer: true });
-  if (req.body.description !== undefined) o.description = req.body.description;
+  if (req.body.description !== undefined) o.description = String(req.body.description).slice(0, 2000);
+  o.edited = true;
   await o.save();
+  const reqDoc = await BuyerRequest.findById(o.request).select('buyer title');
+  if (reqDoc) await notify(reqDoc.buyer, 'new_offer', `${req.user.businessName || req.user.name} updated their offer on "${reqDoc.title}"`, `/buyer/requests/${reqDoc._id}`);
   res.json({ offer: o });
 }));
 

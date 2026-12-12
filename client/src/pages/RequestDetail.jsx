@@ -159,7 +159,7 @@ export default function RequestDetail() {
                 <State f={offers} empty={offers.data && !list.length && <Empty title={role === 'seller' ? 'You have not made an offer' : 'No offers yet'} hint={role === 'seller' ? 'Submit an offer below.' : 'Sellers will see your request and respond. You will be notified.'} />}>
                   {showCompare && view === 'compare' ? (
                     <div className="request-detail-panel panel overflow-hidden">
-                      <div className="overflow-x-auto">
+                      <div className="hidden overflow-x-auto md:block">
                         <table className="w-full min-w-[760px]">
                           <thead className="border-b border-line bg-ivory-100/70"><tr>{['Seller', 'Unit price', 'Qty', 'Total vs budget', 'Delivery', ''].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
                           <tbody className="divide-y divide-line">
@@ -170,7 +170,7 @@ export default function RequestDetail() {
                                 <tr key={o._id} className={`align-top transition ${best ? 'bg-cobalt-50/50' : ''} ${o.status !== 'pending' ? 'opacity-60' : ''}`}>
                                   <td className="td"><p className="font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p><p className="text-xs text-ink-faint">{o.seller?.city || ''}{o.product ? ` · ${o.product.name}` : ''}</p>
                                     {o.sellerRating?.count > 0 && <p className="mt-1 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p>}
-                                    <div className="mt-2 flex flex-wrap gap-1">{recommended?._id === o._id && <span className="inline-flex items-center gap-1 rounded-full bg-heading px-2 py-0.5 text-[10.5px] font-semibold text-white"><Sparkle size={11} /> Recommended</span>}{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div></td>
+                                    <div className="mt-2 flex flex-wrap gap-1">{recommended?._id === o._id && <span className="inline-flex items-center gap-1 rounded-full bg-heading px-2 py-0.5 text-[10.5px] font-semibold text-white"><Sparkle size={11} /> Recommended</span>}{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.edited && o.status === 'pending' && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-slate">Edited</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div></td>
                                   <td className="td">{money(o.price)}</td>
                                   <td className="td">{o.quantity}{o.quantity !== req.quantity && <span className="block text-[11px] text-brass-dark">asked {req.quantity}</span>}</td>
                                   <td className="td w-[220px]"><p className="font-serif text-xl leading-none text-heading">{money(total)}</p>
@@ -185,7 +185,28 @@ export default function RequestDetail() {
                           </tbody>
                         </table>
                       </div>
-                      {req.budget ? <p className="flex items-center gap-2 border-t border-line px-5 py-3 text-xs text-slate"><span className="h-3 w-px bg-midnight" /> Marker shows your budget of {money(req.budget)}</p> : null}
+                      {/* Phones: the same comparison as stacked cards instead of a wide table. */}
+                      <ul className="divide-y divide-line md:hidden">{list.map((o) => {
+                        const total = o.price * o.quantity; const best = o.status === 'pending' && total === cheapest && pendingList.length > 1; const quick = o.status === 'pending' && o.deliveryDays === fastest && pendingList.length > 1;
+                        const over = req.budget && total > req.budget;
+                        return (
+                          <li key={o._id} className={`p-4 ${best ? 'bg-cobalt-50/50' : ''} ${o.status !== 'pending' ? 'opacity-60' : ''}`}>
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0"><p className="truncate font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p>
+                                {o.sellerRating?.count > 0 ? <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p> : <p className="mt-0.5 text-[11px] text-ink-faint">No seller reviews yet</p>}</div>
+                              <p className="tnum shrink-0 font-serif text-xl leading-none text-heading">{money(total)}</p>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-1">{recommended?._id === o._id && <span className="inline-flex items-center gap-1 rounded-full bg-heading px-2 py-0.5 text-[10.5px] font-semibold text-white"><Sparkle size={11} /> Recommended</span>}{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.edited && o.status === 'pending' && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-slate">Edited</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div>
+                            <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                              <div><dt className="text-ink-faint">Unit price</dt><dd className="tnum font-medium text-heading">{money(o.price)}</dd></div>
+                              <div><dt className="text-ink-faint">Quantity</dt><dd className="tnum font-medium text-heading">{o.quantity}{o.quantity !== req.quantity && <span className="text-brass-dark"> (asked {req.quantity})</span>}</dd></div>
+                              <div><dt className="text-ink-faint">Delivery</dt><dd className="tnum font-medium text-heading">{o.deliveryDays} days</dd></div>
+                            </dl>
+                            {req.budget ? <p className={`mt-2 text-[11px] font-semibold ${over ? 'text-rose-700' : 'text-emerald-700'}`}>{over ? `${money(total - req.budget)} over budget` : 'Within budget'}</p> : null}
+                            <div className="mt-3 flex flex-wrap gap-1.5">{offerActions(o)}</div>
+                          </li>);
+                      })}</ul>
+                      {req.budget ? <p className="hidden items-center gap-2 border-t border-line px-5 py-3 text-xs text-slate md:flex"><span className="h-3 w-px bg-midnight" /> Marker shows your budget of {money(req.budget)}</p> : null}
                     </div>
                   ) : (
                     <div className="space-y-3">{list.map((o) => {
