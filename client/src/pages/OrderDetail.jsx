@@ -45,7 +45,7 @@ export default function OrderDetail() {
     <State f={d}>{o && (
       <>
         <Link to={`/${user.role}/orders`} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate transition hover:text-heading"><ArrowLeft size={15} /> All orders</Link>
-        <section className="relative mb-6 overflow-hidden rounded-xl border border-cobalt-50 bg-gradient-to-br from-cobalt-50 via-white to-teal-50 p-6 sm:p-8">
+        <section className="relative mb-6 overflow-hidden rounded-xl border border-cobalt-50 bg-white p-6 sm:p-8">
                     <NetworkMesh className="pointer-events-none absolute -right-16 -top-10 h-64 w-[460px] opacity-25" />
           <div className="relative flex flex-wrap items-start justify-between gap-4">
             <div><p className="tnum text-[11px] uppercase tracking-[.18em] text-cobalt-300">Order {o.orderNumber}</p><h1 className="mt-2 max-w-2xl text-[34px] leading-[1.05] sm:text-[42px]">{o.item.title}</h1><p className="mt-2 text-sm text-slate">Placed {dateFmt(o.createdAt)}</p></div>

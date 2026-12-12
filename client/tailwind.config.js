@@ -12,9 +12,9 @@ export default {
     extend: {
       colors: {
         // Surfaces: Cloud White page, Pure White cards
-        ivory: { DEFAULT: '#F8FAFC', 50: '#FFFFFF', 100: '#F8FAFC', 200: '#F1F5F9', 300: '#E2E8F0' },
-        pearl: '#F8FAFC',
-        surface: { DEFAULT: '#FFFFFF', 2: '#F1F5F9', 3: '#E2E8F0' },
+        ivory: { DEFAULT: '#FAFAF9', 50: '#FFFFFF', 100: '#FAFAF9', 200: '#F5F5F4', 300: '#E7E5E4' },
+        pearl: '#FAFAF9',
+        surface: { DEFAULT: '#FFFFFF', 2: '#F5F5F4', 3: '#E7E5E4' },
         // Midnight Navy stays dark for the few deliberate contrast panels (order hero, callouts)
         midnight: { DEFAULT: '#0F172A', 600: '#334155', 700: '#1E293B', 800: '#0B1222', 900: '#020617' },
         // Text
@@ -23,10 +23,10 @@ export default {
         slate: { DEFAULT: '#475569', light: '#64748B' },
         ink: { DEFAULT: '#1E293B', soft: '#475569', faint: '#64748B' },
         // Lines
-        line: { DEFAULT: '#E2E8F0', strong: '#CBD5E1' },
-        mist: '#F1F5F9',
+        line: { DEFAULT: '#E7E5E4', strong: '#D6D3D1' },
+        mist: '#F5F5F4',
         mistblue: { DEFAULT: '#DBEAFE', light: '#EFF6FF', dark: teal.DEFAULT },
-        stone: { DEFAULT: '#94A3B8', light: '#E2E8F0' },
+        stone: { DEFAULT: '#94A3B8', light: '#E7E5E4' },
         // Accents
         cobalt: blue,
         teal,

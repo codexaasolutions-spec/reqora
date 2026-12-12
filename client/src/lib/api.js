@@ -31,13 +31,14 @@ export const errMsg = (e) => e?.response?.data?.message || (e?.code === 'ERR_NET
 // Images are served from Cloudinary's CDN. Bundled demo photos map to their Cloudinary copies, and
 // Cloudinary links get automatic format/quality and a size cap so pages download far less.
 export const CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'd3hsquea';
-const cdn = (url, w) => url.replace(/\/image\/upload\/(?!(?:[a-z]_[^/]*,?)+\/)/, `/image/upload/f_auto,q_auto,c_limit,w_${w}/`);
+const cdn = (url, w, ratio) => url.replace(/\/image\/upload\/(?!(?:[a-z]_[^/]*,?)+\/)/, `/image/upload/f_auto,q_auto,${ratio ? `c_fill,g_auto,ar_${ratio}` : 'c_limit'},w_${w}/`);
 export const demoPhoto = (name, w = 1000) => cdn(`https://res.cloudinary.com/${CLOUD}/image/upload/reqora/demo/${name}.jpg`, w);
-export const img = (path, w = 1000) => {
+// ratio (e.g. '4:5') smart-crops Cloudinary photos so every tile has the same shape.
+export const img = (path, w = 1000, ratio) => {
   if (!path) return null;
   const demo = path.match(/^\/uploads\/demo\/([\w-]+)\.jpg$/);
-  if (demo) return demoPhoto(demo[1], w);
-  if (path.startsWith('http')) return path.includes('res.cloudinary.com') ? cdn(path, w) : path;
+  if (demo) return cdn(`https://res.cloudinary.com/${CLOUD}/image/upload/reqora/demo/${demo[1]}.jpg`, w, ratio);
+  if (path.startsWith('http')) return path.includes('res.cloudinary.com') ? cdn(path, w, ratio) : path;
   return FILE_URL + path;
 };
 export const money = (n) => (n === undefined || n === null ? '-' : 'Rs ' + Number(n).toLocaleString('en-PK'));

@@ -11,9 +11,9 @@ export const ProductCard = ({ p }) => {
   const low = p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5);
   return (
     <Link to={`/products/${p._id}`} className="product-tile group block">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#F1F4F8]">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#F3F2F0]">
         {p.image
-          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" decoding="async" className="object-cover" />
+          ? <RevealImg variant="soft" src={img(p.image, 800, '4:5')} alt={p.name} loading="lazy" decoding="async" className="object-cover" />
           : <div className="grid h-full place-items-center"><Package size={36} className="text-line-strong" /></div>}
         {(p.stock === 0 || low) && <span className={`absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium shadow-sm ${p.stock === 0 ? 'text-heading' : 'text-brass-dark'}`}>{p.stock === 0 ? 'Sold out' : `Only ${p.stock} left`}</span>}
         <span className="product-tile__cta">View product <ArrowRight size={13} /></span>

@@ -63,7 +63,7 @@ function Hero({ stats }) {
     <section className="lux-hero relative overflow-hidden">
       <Container className="relative grid items-center gap-16 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.08fr_1fr] lg:gap-10 lg:pb-28 lg:pt-20">
         <div>
-          <p className="hero-seq lux-pill" style={{ '--d': '40ms' }}><span className="h-1.5 w-1.5 rounded-full bg-teal" /> The demand-first marketplace</p>
+          <p className="hero-seq lux-pill" style={{ '--d': '40ms' }}><span className="h-1.5 w-1.5 rounded-full bg-cobalt" /> The demand-first marketplace</p>
           <h1 className="lux-display mt-7">
             <span className="hero-line"><span style={{ '--d': '120ms' }}>Ask once.</span></span>
             <span className="hero-line"><span className="text-cobalt" style={{ '--d': '230ms' }}>Let sellers compete.</span></span>
@@ -116,7 +116,7 @@ function HeroVisual() {
       <div className="hero-seq lux-glass absolute -left-4 bottom-8 w-[272px] p-5 sm:-left-12" style={{ '--d': '700ms' }}>
         <div className="flex items-center justify-between">
           <p className="text-[11px] font-medium uppercase tracking-[.14em] text-ink-faint">3 offers received</p>
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-teal-50 text-teal"><Check size={13} strokeWidth={2.5} /></span>
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-cobalt"><Check size={13} strokeWidth={2.5} /></span>
         </div>
         <ul className="mt-4 space-y-2.5">
           {offers.map(([n, p, best]) => (
@@ -139,7 +139,7 @@ function HeroVisual() {
 function Categories({ cats }) {
   const items = cats.data?.items || [];
   return (
-    <section className="py-20 lg:py-28">
+    <section className="py-24 lg:py-36">
       <Container>
         <SectionHead eyebrow="Collections" title="Shop by category" action={<MoreLink to="/products">All products</MoreLink>} />
         <Stagger replay={items.map((c) => c._id).join()} step={70} className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
@@ -164,7 +164,7 @@ function Categories({ cats }) {
 function Featured({ products }) {
   const items = products.data?.items || [];
   return (
-    <section className="pb-24 lg:pb-32">
+    <section className="pb-28 lg:pb-40">
       <Container>
         <SectionHead eyebrow="Just in" title="New arrivals" action={<MoreLink to="/products">View all</MoreLink>} />
         <Stagger replay={items.map((p) => p._id).join()} step={60} className="mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">
@@ -186,10 +186,10 @@ function HowItWorks() {
     [Truck, 'Sourced if needed', 'Suppliers fill the gap.', 'Supplier', '#15803D'],
   ];
   return (
-    <section className="border-y border-line bg-white py-24 lg:py-32">
+    <section className="border-y border-line bg-white py-28 lg:py-40">
       <Container>
         <SectionHead eyebrow="How it works" title="From request to delivery" action={<MoreLink to="/how-it-works">The full workflow</MoreLink>} />
-        <InView as="ol" className="flow relative mt-16 grid gap-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
+        <InView as="ol" className="flow relative mt-20 grid gap-12 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8">
           <li role="presentation" aria-hidden="true" className="flow-rail hidden lg:block" style={{ top: 23, left: 24, right: 'calc(25% - 48px)' }}><span /></li>
           {steps.map(([Icon, t, d, who, tone], i) => (
             <li key={t}>
@@ -211,7 +211,7 @@ function HowItWorks() {
 function Compare() {
   const offers = [['TechNest Electronics', 148000, 2, true], ['GearPoint Sports', 152000, 5], ['HomeCraft Living', 157500, 4]];
   return (
-    <section className="py-24 lg:py-32">
+    <section className="py-28 lg:py-40">
       <Container className="grid items-center gap-16 lg:grid-cols-[.85fr_1.15fr]">
         <Reveal>
           <p className="lux-eyebrow">Transparent by design</p>
@@ -249,7 +249,7 @@ function LiveDemand({ community }) {
   const items = community.data?.items?.slice(0, 4) || [];
   if (!community.loading && !items.length) return null;
   return (
-    <section className="pb-24 lg:pb-32">
+    <section className="pb-28 lg:pb-40">
       <Container>
         <SectionHead eyebrow="Live now" title="What buyers want" action={<MoreLink to="/community">All requests</MoreLink>} />
         <div className="lux-card mt-12 overflow-hidden">
@@ -276,7 +276,7 @@ function Roles() {
     ['Suppliers', 'Source what others can’t.', '/suppliers', 'Start supplying'],
   ];
   return (
-    <section className="pb-24 lg:pb-32">
+    <section className="pb-28 lg:pb-40">
       <Container>
         <Reveal className="lux-dark relative overflow-hidden rounded-[36px] px-7 py-16 sm:px-14 lg:py-20">
           <p className="lux-eyebrow !text-cobalt-200">One platform</p>
@@ -299,7 +299,7 @@ function Roles() {
 /* --------------------------------- Closing -------------------------------- */
 function Closing() {
   return (
-    <section className="pb-28 lg:pb-36">
+    <section className="pb-32 lg:pb-44">
       <Container>
         <Reveal className="mx-auto max-w-2xl text-center">
           <h2 className="lux-h2">Source smarter, starting today.</h2>
