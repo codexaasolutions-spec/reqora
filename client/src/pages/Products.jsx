@@ -4,6 +4,7 @@ import { Search, SlidersHorizontal, X, ArrowRight, Store, MapPin, ShieldCheck, P
 import useFetch from '../lib/useFetch';
 import { money, img } from '../lib/api';
 import { State, Empty, Pager } from '../components/ui';
+import { RevealImg, Stagger, usePresence } from '../components/Motion';
 
 export const ProductCard = ({ p }) => {
   const low = p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5);
@@ -11,7 +12,7 @@ export const ProductCard = ({ p }) => {
     <Link to={`/products/${p._id}`} className="catalog-card product-card group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
       <div className="product-image relative aspect-square overflow-hidden bg-surface-2">
         {p.image
-          ? <img src={img(p.image)} alt={p.name} loading="lazy" className="absolute inset-0 h-full w-full object-contain p-3" />
+          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" className="object-contain p-3" />
           : <div className="grid h-full place-items-center"><Package size={36} className="text-line-strong" /></div>}
         {p.stock === 0 && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-heading">Sold out</span>}
         {low && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-brass-dark">Only {p.stock} left</span>}
@@ -36,6 +37,7 @@ export default function Products() {
   const [f, setF] = useState({ q: params.get('q') || '', category: params.get('category') || '', minPrice: '', maxPrice: '', sort: 'newest', inStock: false, page: 1 });
   const [draft, setDraft] = useState(f);
   const [drawer, setDrawer] = useState(false);
+  const [drawerMounted, drawerState] = usePresence(drawer, 260);
   const cats = useFetch('/categories');
   const list = useFetch('/products', { ...f, inStock: f.inStock || undefined });
   useEffect(() => { const n = { ...f, q: params.get('q') || '', category: params.get('category') || '', page: 1 }; setF(n); setDraft(n); }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -108,17 +110,17 @@ export default function Products() {
               </div>
             </div>
             <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to="/register?role=buyer" className="btn-primary">Post a request</Link>} />}>
-              <div className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity xl:grid-cols-3 ${list.loading ? 'opacity-50' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</div>
+              <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
               <Pager page={f.page} pages={list.data?.pages} onChange={(page) => setF({ ...f, page })} />
             </State>
           </div>
         </div>
       </div>
 
-      {drawer && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Filters">
-          <div className="absolute inset-0 bg-black/60 animate-fade" onClick={() => setDrawer(false)} />
-          <div className="drawer-left absolute inset-y-0 left-0 w-[86%] max-w-sm overflow-y-auto border-r border-line bg-surface p-5">
+      {drawerMounted && (
+        <div className="fixed inset-0 z-50 lg:hidden" data-state={drawerState} role="dialog" aria-modal="true" aria-label="Filters">
+          <div className="overlay-backdrop absolute inset-0" onClick={() => setDrawer(false)} />
+          <div className="drawer-from-left absolute inset-y-0 left-0 w-[86%] max-w-sm overflow-y-auto border-r border-line bg-surface p-5">
             <div className="mb-6 flex items-center justify-between"><h2 className="text-xl">Filters</h2><button onClick={() => setDrawer(false)} className="grid h-9 w-9 place-items-center rounded-lg border border-line" aria-label="Close filters"><X size={17} /></button></div>
             {filters}
           </div>
@@ -144,7 +146,7 @@ export function ProductDetail() {
           </nav>
           <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
             <div className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-surface-2">
-              {p.image ? <img src={img(p.image)} alt={p.name} className="absolute inset-0 h-full w-full object-contain p-6" /> : <div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div>}
+              {p.image ? <RevealImg variant="mask" src={img(p.image)} alt={p.name} className="object-contain p-6" /> : <div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div>}
             </div>
             <div className="product-summary">
               <p className="text-sm text-ink-faint">{[p.brand, p.category?.name].filter(Boolean).join(' · ')}</p>

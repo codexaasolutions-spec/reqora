@@ -3,6 +3,7 @@ import { useAuth } from './context/AuthContext';
 import { PublicLayout } from './components/Public';
 import Layout from './components/Layout';
 import { Loading } from './components/ui';
+import { TopProgress } from './components/Motion';
 import Home from './pages/Home';
 import Products, { ProductDetail } from './pages/Products';
 import { HowItWorks, Community, RoleLanding, NotFound } from './pages/Static';
@@ -27,6 +28,8 @@ function Guard({ role }) {
 
 export default function App() {
   return (
+    <>
+    <TopProgress />
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
@@ -89,5 +92,6 @@ export default function App() {
         <Route path="settings" element={<AdminSettings />} />
       </Route>
     </Routes>
+    </>
   );
 }

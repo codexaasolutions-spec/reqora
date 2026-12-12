@@ -5,21 +5,23 @@ import useFetch from '../lib/useFetch';
 import { money, dateFmt, FILE_URL } from '../lib/api';
 import { State, Empty, Tabs } from '../components/ui';
 import RequestCard from '../components/RequestCard';
+import { InView, Magnetic, RevealImg, Stagger } from '../components/Motion';
 
 const Hero = ({ eyebrow, title, sub, children, pic }) => (
   <section className="border-b border-line">
     <div className={`mx-auto grid max-w-7xl items-center gap-10 px-5 py-14 lg:px-8 lg:py-16 ${pic ? 'lg:grid-cols-[1.15fr_1fr]' : ''}`}>
       <div>
-        {eyebrow && <p className="text-sm font-medium text-cobalt-300">{eyebrow}</p>}
-        <h1 className="text-balance mt-3 max-w-3xl text-[34px] leading-[1.1] sm:text-[44px]">{title}</h1>
-        {sub && <p className="mt-4 max-w-xl text-[16.5px] leading-relaxed text-slate">{sub}</p>}
-        {children && <div className="mt-7 flex flex-wrap gap-3">{children}</div>}
+        {eyebrow && <p className="hero-seq text-sm font-medium text-cobalt-300">{eyebrow}</p>}
+        <h1 className="mt-3 max-w-3xl text-[34px] leading-[1.1] sm:text-[44px]"><span className="hero-line"><span className="text-balance" style={{ '--d': '90ms' }}>{title}</span></span></h1>
+        {sub && <p className="hero-seq mt-4 max-w-xl text-[16.5px] leading-relaxed text-slate" style={{ '--d': '260ms' }}>{sub}</p>}
+        {children && <div className="hero-seq mt-7 flex flex-wrap gap-3" style={{ '--d': '360ms' }}>{children}</div>}
       </div>
-      {pic && <div className="relative hidden aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface-2 lg:block"><img src={`${FILE_URL}/uploads/demo/${pic}.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover" /></div>}
+      {pic && <div className="relative hidden aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface-2 lg:block"><RevealImg src={`${FILE_URL}/uploads/demo/${pic}.jpg`} delay={160} parallax={12} className="object-cover" /></div>}
     </div>
   </section>
 );
 
+const ROLE_TONE = { buyer: '#1D4ED8', seller: '#0F766E', supplier: '#15803D' };
 const FLOWS = {
   buyer: [['Create a request', 'Title, description, quantity, budget, delivery city and an optional reference image.'], ['Receive offers', 'Independent sellers respond with their own price, quantity and delivery time.'], ['Compare side by side', 'Lowest total and fastest delivery are flagged; offers above budget are marked.'], ['Accept and track', 'Accepting creates an order automatically. Follow it until you confirm receipt.']],
   seller: [['List products', 'Manage catalogue, stock and low-stock alerts from Seller Studio.'], ['Answer demand', 'Browse open buyer requests and submit an offer, optionally linked to a catalogue product.'], ['Escalate to suppliers', 'If you cannot supply a request, escalate it and choose the sourcing offer that suits you.'], ['Fulfil orders', 'Move orders from confirmed to delivered and record payment status.']],
@@ -37,15 +39,16 @@ export function HowItWorks() {
           <h2 className="text-2xl">Steps by role</h2>
           <Tabs value={role} onChange={setRole} items={[['buyer', 'Buyers'], ['seller', 'Sellers'], ['supplier', 'Suppliers']]} />
         </div>
-        <ol key={role} className="mt-8 grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">
+        <InView as="ol" key={role} className="flow mt-8 grid gap-px overflow-hidden rounded-xl border border-line bg-line md:grid-cols-4">
+          <li role="presentation" aria-hidden="true" className="flow-rail hidden md:block" style={{ top: 40, left: 41, right: 'calc(25% - 41px)' }}><span /></li>
           {FLOWS[role].map(([t, d], i) => (
             <li key={t} className="bg-ivory p-6">
-              <span className="tnum grid h-8 w-8 place-items-center rounded-full border border-line-strong text-sm font-medium text-heading">{i + 1}</span>
-              <h3 className="mt-5 text-base">{t}</h3><p className="mt-1.5 text-sm leading-relaxed text-slate">{d}</p>
+              <span className="flow-node tnum grid h-8 w-8 place-items-center rounded-full border border-line-strong bg-ivory text-sm font-medium text-heading" style={{ '--i': i, '--node': ROLE_TONE[role] }}>{i + 1}</span>
+              <div className="flow-step" style={{ '--i': i }}><h3 className="mt-5 text-base">{t}</h3><p className="mt-1.5 text-sm leading-relaxed text-slate">{d}</p></div>
             </li>
           ))}
-        </ol>
-        <div className="mt-8"><Link to={`/register?role=${role}`} className="btn-primary">Join as {role} <ArrowRight size={15} /></Link></div>
+        </InView>
+        <div className="mt-8"><Magnetic><Link to={`/register?role=${role}`} className="btn-primary">Join as {role} <ArrowRight size={15} /></Link></Magnetic></div>
       </section>
       <section className="border-t border-line">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 md:grid-cols-3 lg:px-8">
@@ -69,7 +72,7 @@ export function Community() {
       </Hero>
       <section className="mx-auto max-w-7xl px-5 py-12 lg:px-8">
         <State f={d} empty={d.data && !d.data.items.length && <Empty title="No open requests" hint="Be the first to post a request." action={<Link to="/register?role=buyer" className="btn-primary">Post a request</Link>} />}>
-          <div className="grid gap-4 md:grid-cols-2">{d.data?.items.map((r) => <RequestCard key={r._id} request={r} />)}</div>
+          <Stagger step={60} className="grid gap-4 md:grid-cols-2" itemClassName="[&>*]:h-full">{d.data?.items.map((r) => <RequestCard key={r._id} request={r} />)}</Stagger>
         </State>
       </section>
     </>
@@ -100,14 +103,14 @@ export function RoleLanding({ role }) {
         <Link to="/how-it-works" className="btn-secondary">See the workflow</Link>
       </Hero>
       <section className="mx-auto max-w-7xl px-5 py-16 lg:px-8">
-        <div className="grid gap-4 sm:grid-cols-2">
+        <Stagger step={80} className="grid gap-4 sm:grid-cols-2">
           {c.points.map(([Icon, t, d]) => (
-            <div key={t} className="rounded-xl border border-line bg-surface p-6">
+            <div key={t} className="h-full rounded-xl border border-line bg-surface p-6">
               <span className="grid h-9 w-9 place-items-center rounded-lg bg-surface-2 text-cobalt-300"><Icon size={18} /></span>
               <h3 className="mt-5 text-base">{t}</h3><p className="mt-1.5 text-sm leading-relaxed text-slate">{d}</p>
             </div>
           ))}
-        </div>
+        </Stagger>
         <ul className="mt-8 flex flex-wrap gap-x-8 gap-y-3 border-t border-line pt-8">{c.checks.map((t) => <li key={t} className="flex items-center gap-2 text-sm text-slate"><Check size={15} className="text-cobalt-300" />{t}</li>)}</ul>
       </section>
     </>

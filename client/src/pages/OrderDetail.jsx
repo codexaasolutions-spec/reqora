@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, MapPin, Truck, Mail, Phone, Store, User } from 'lucide-react';
 import api, { errMsg, money, dateFmt } from '../lib/api';
@@ -7,22 +7,27 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { State, Badge, Timeline, Confirm, Field, Fact, Section } from '../components/ui';
 import { NetworkMesh } from '../components/Brand';
+import { useInView } from '../components/Motion';
 
 const NEXT = { pending: 'confirmed', confirmed: 'processing', processing: 'shipped', shipped: 'delivered' };
 const TRACK = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'completed'];
 
 // Shipment-style tracker across the order lifecycle.
+// The rail fills from the start on first view, and each completed stop lights up as the line reaches it.
 function Tracker({ status }) {
-  if (status === 'cancelled') return <p className="rounded-xl bg-rose-500/15 px-4 py-3 text-sm font-semibold text-rose-200">This order was cancelled.</p>;
+  const ref = useRef(null); const on = useInView(ref);
+  if (status === 'cancelled') return <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700">This order was cancelled.</p>;
   const at = TRACK.indexOf(status);
+  const reached = (i) => on && i <= at;
+  const lit = (i) => ({ transitionDelay: on ? `${150 + (at > 0 ? (i / at) * 1000 : 0)}ms` : '0ms' });
   return (
-    <div className="relative">
+    <div ref={ref} className="relative">
       <div className="absolute left-0 right-0 top-[15px] h-[2px] rounded-full bg-line" />
-      <div className="absolute left-0 top-[15px] h-[2px] rounded-full bg-cobalt transition-colors" style={{ width: `${(at / (TRACK.length - 1)) * 100}%` }} />
+      <div className="absolute left-0 top-[15px] h-[2px] rounded-full bg-cobalt" style={{ width: on ? `${(at / (TRACK.length - 1)) * 100}%` : '0%', transition: 'width 1150ms cubic-bezier(.65,0,.35,1) 150ms' }} />
       <ol className="relative grid grid-cols-6">
         {TRACK.map((s, i) => (
           <li key={s} className="flex flex-col items-center gap-2 text-center">
-            <span className={`grid h-8 w-8 place-items-center rounded-full border-2 text-[11px] font-semibold transition ${i < at ? 'border-cobalt bg-cobalt text-white' : i === at ? 'border-cobalt-300 bg-cobalt-50 text-heading ring-4 ring-cobalt/10' : 'border-line-strong bg-surface text-ink-faint'}`}>{i < at ? <Check size={14} /> : i === at && s === 'shipped' ? <Truck size={14} /> : i + 1}</span>
+            <span style={lit(i)} className={`grid h-8 w-8 place-items-center rounded-full border-2 text-[11px] font-semibold transition-[background-color,border-color,color,box-shadow] duration-500 ${reached(i) && i < at ? 'border-cobalt bg-cobalt text-white' : reached(i) && i === at ? 'border-cobalt-300 bg-cobalt-50 text-heading ring-4 ring-cobalt/10' : 'border-line-strong bg-surface text-ink-faint'}`}>{i < at ? <Check size={14} /> : i === at && s === 'shipped' ? <Truck size={14} /> : i + 1}</span>
             <span className={`text-[10.5px] font-semibold capitalize sm:text-xs ${i <= at ? 'text-heading' : 'text-ink-faint'}`}>{s}</span>
           </li>))}
       </ol>

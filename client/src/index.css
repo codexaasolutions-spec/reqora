@@ -58,12 +58,6 @@
 }
 
 @keyframes shimmer { from { background-position: -400px 0; } to { background-position: 400px 0; } }
-.rise { animation: rise .4s ease-out both; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes slideinR { from { transform: translateX(100%); } to { transform: none; } }
-@keyframes slideinL { from { transform: translateX(-100%); } to { transform: none; } }
-.drawer-right { animation: slideinR .25s ease-out both; }
-.drawer-left { animation: slideinL .25s ease-out both; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { scrollbar-width: none; }
 
@@ -106,7 +100,7 @@
 .home-hero h1 { max-width: 620px; }
 .home-hero form [role='tablist'] { gap: 24px; border-bottom: 1px solid #E2E8F0; }
 .home-hero form [role='tab'] { border-radius: 0; padding: 10px 0; background: transparent; border-bottom: 2px solid transparent; }
-.home-hero form [role='tab'][aria-selected='true'] { border-bottom-color: #1d4ed8; color: #0f172a; }
+.home-hero form [role='tab'][aria-selected='true'] { color: #0f172a; }
 @media (max-width: 639px) {
   .th, .td { padding: 12px; }
   .product-card > div:last-child { padding: 12px; }
@@ -140,8 +134,7 @@
 .catalog-card { border-radius: 9px; box-shadow: none; }
 .catalog-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -6px rgb(15 23 42 / .12); }
 .catalog-card .product-image { background: #F8FAFC; }
-.catalog-card .product-image img { padding: 0; object-fit: contain; transition: transform 180ms ease; }
-.catalog-card:hover .product-image img { transform: scale(1.02); }
+.catalog-card .product-image img { padding: 0; object-fit: contain; }
 .catalog-card > div:last-child { padding: 16px; }
 .catalog-card > div:last-child > div { margin-top: auto; padding-top: 12px; border-top: 0; }
 .catalog-card > div:last-child > p:nth-child(2) { margin-bottom: 12px; }
@@ -215,3 +208,146 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
   .rfq-form > section { gap: 12px; }
   .request-detail-heading h1 { font-size: 28px; }
 }
+
+/* ==========================================================================
+   Motion system
+   Natural easing, 160-500ms for interactions, longer only for one-time entrances.
+   Hidden "before" states live inside prefers-reduced-motion: no-preference, so with
+   reduced motion every element simply renders in place.
+   ========================================================================== */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in-out: cubic-bezier(.65, 0, .35, 1);
+  --ease-drawer: cubic-bezier(.32, .72, 0, 1);
+  --ease-spring: cubic-bezier(.34, 1.26, .64, 1);
+  --ease-spring-soft: cubic-bezier(.3, 1.1, .6, 1);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    /* Damped springs (zeta .72 and .85) sampled into linear(). */
+    --ease-spring: linear(0, 0.0218, 0.0782, 0.1574, 0.25, 0.3485, 0.4472, 0.542, 0.63, 0.7093, 0.7792, 0.8392, 0.8895, 0.9308, 0.9637, 0.9891, 1.0081, 1.0216, 1.0305, 1.0358, 1.0381, 1.0382, 1.0367, 1.0341, 1.0308, 1.0271, 1.0233, 1.0196, 1.016, 1.0128, 1.0099, 1.0074, 1.0053, 1.0035, 1);
+    --ease-spring-soft: linear(0, 0.0246, 0.0859, 0.169, 0.2627, 0.3593, 0.4534, 0.5414, 0.6214, 0.6922, 0.7537, 0.8062, 0.8502, 0.8865, 0.9159, 0.9395, 0.958, 0.9724, 0.9832, 0.9912, 0.997, 1.001, 1.0036, 1.0052, 1.006, 1.0063, 1.0062, 1.0058, 1.0053, 1.0047, 1.0041, 1.0035, 1.003, 1.0025, 1);
+  }
+}
+
+/* Tactile press on every button; hover colours keep their existing timing. */
+:is(.btn, .btn-primary, .btn-dark, .btn-secondary, .btn-ghost, .btn-light, .btn-outline-light, .btn-danger, .btn-amber, .btn-teal, .btn-ai) { transition-property: color, background-color, border-color, box-shadow, transform, filter; transition-timing-function: var(--ease-out); }
+:is(.btn, .btn-primary, .btn-dark, .btn-secondary, .btn-ghost, .btn-light, .btn-outline-light, .btn-danger, .btn-amber, .btn-teal, .btn-ai):active:not(:disabled) { transform: scale(.98); transition-duration: 90ms; }
+
+/* Image reveals: structure is wrapper (clip) > inner (parallax) > img (scale). */
+.hero-line { display: block; }
+.img-reveal { position: absolute; inset: 0; display: block; overflow: hidden; }
+.img-reveal__inner { position: absolute; inset: 0; display: block; }
+.img-reveal__inner.has-parallax { inset: -7% 0; transform: translate3d(0, var(--py, 0px), 0); will-change: transform; }
+.img-reveal img { position: absolute; inset: 0; height: 100%; width: 100%; }
+
+/* Workflow rail (buyer -> seller -> supplier). */
+.flow { position: relative; }
+.flow-rail { position: absolute; z-index: 1; height: 2px; overflow: hidden; border-radius: 2px; background: #E2E8F0; pointer-events: none; }
+.flow-rail > span { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #1D4ED8 0%, #1D4ED8 60%, #0F766E 100%); }
+.flow-node { position: relative; z-index: 2; }
+.flow.is-in .flow-node { background: var(--node, #1D4ED8); border-color: var(--node, #1D4ED8); color: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--node, #1D4ED8) 12%, transparent); }
+
+/* Sliding indicators for segmented tabs and underline tabs. */
+.tab-indicator { position: absolute; left: 0; top: 0; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px rgb(15 23 42 / .08), 0 0 0 1px rgb(15 23 42 / .04); transition: transform 320ms var(--ease-spring-soft), width 320ms var(--ease-spring-soft); }
+.tab-underline { position: absolute; left: 0; bottom: -1px; height: 2px; border-radius: 2px; background: #1D4ED8; transition: transform 320ms var(--ease-spring-soft), width 320ms var(--ease-spring-soft); }
+.tab-indicator[data-instant], .tab-underline[data-instant] { transition: none; }
+
+/* Magnetic CTA: the button follows the pointer a little, its label a little more. */
+.magnetic { display: inline-flex; transform: translate3d(var(--mx, 0px), var(--my, 0px), 0); transition: transform 560ms var(--ease-spring); }
+.magnetic > :is(a, button) > * { transform: translate3d(calc(var(--mx, 0px) * .35), calc(var(--my, 0px) * .35), 0); transition: transform 560ms var(--ease-spring); }
+.magnetic[data-magnet='on'], .magnetic[data-magnet='on'] > :is(a, button) > * { transition: transform 200ms var(--ease-out); }
+
+/* Route loading bar. */
+.top-progress { position: fixed; inset: 0 0 auto 0; z-index: 200; height: 2px; pointer-events: none; opacity: 0; transition: opacity 300ms var(--ease-out); }
+.top-progress[data-visible] { opacity: 1; }
+.top-progress > span { display: block; height: 100%; transform-origin: left center; background: linear-gradient(90deg, #1D4ED8, #0F766E); transition: transform 300ms var(--ease-out); }
+
+/* Overlays: backdrop, modal, drawers and dropdowns share data-state="open|closed". */
+.overlay-backdrop { background: rgb(15 23 42 / .42); }
+
+/* Cards: quiet lift on hover-capable devices only. */
+.catalog-card, a.request-card { transition: border-color 260ms var(--ease-out), box-shadow 320ms var(--ease-out), transform 320ms var(--ease-out), background-color 260ms var(--ease-out); }
+@media (hover: hover) {
+  .catalog-card:hover, a.request-card:hover { transform: translate3d(0, -3px, 0); }
+  .catalog-card:hover .img-reveal.is-in img { transform: scale(1.03); }
+}
+.catalog-card .img-reveal img { transition: opacity 500ms var(--ease-out), transform 600ms var(--ease-out); }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Scroll reveals */
+  .reveal { opacity: 0; transform: translate3d(0, 14px, 0); transition: opacity 600ms var(--ease-out) var(--d, 0ms), transform 720ms var(--ease-out) var(--d, 0ms); }
+  .reveal.is-in { opacity: 1; transform: none; }
+
+  /* Staggered grids: animations (not transitions) so a remount replays them. */
+  .stagger > .stagger-item { opacity: 0; }
+  .stagger.is-in > .stagger-item { animation: staggerIn 560ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--step, 55ms)); }
+
+  /* Mask reveal: wipes upward while the photo settles from a slight zoom. */
+  .img-reveal--mask { clip-path: inset(100% 0 0 0); transition: clip-path 950ms var(--ease-out) var(--d, 0ms); }
+  .img-reveal--mask img { transform: scale(1.14); transition: transform 1400ms var(--ease-out) var(--d, 0ms); }
+  .img-reveal--mask.is-in { clip-path: inset(0 0 0 0); }
+  .img-reveal--mask.is-in img { transform: scale(1.02); }
+  .group:hover .img-reveal--mask.is-in img { transform: scale(1.06); transition-duration: 700ms; transition-delay: 0ms; }
+
+  /* Soft reveal for product photos on light backgrounds. */
+  .img-reveal--soft img { opacity: 0; transform: scale(1.04); transition: opacity 500ms var(--ease-out), transform 800ms var(--ease-out); }
+  .img-reveal--soft.is-in img { opacity: 1; transform: none; }
+
+  /* Hero sequence: lines rise out of a clip, the rest follows in order. */
+  .hero-line { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+  .hero-line > span { display: block; animation: lineUp 900ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+  .hero-seq { animation: seqUp 700ms var(--ease-out) both; animation-delay: var(--d, 0ms); }
+
+  /* Workflow rail draws across, then each node lights up as the line reaches it. */
+  .flow-rail > span { transform: scaleX(0); transition: transform 1500ms var(--ease-in-out) 200ms; }
+  .flow.is-in .flow-rail > span { transform: scaleX(1); }
+  .flow-node { transition: background-color 420ms var(--ease-out), border-color 420ms var(--ease-out), color 420ms var(--ease-out), box-shadow 420ms var(--ease-out); transition-delay: calc(200ms + var(--i, 0) * 420ms); }
+  .flow-step { opacity: 0; }
+  .flow.is-in .flow-step { animation: seqUp 600ms var(--ease-out) both; animation-delay: calc(120ms + var(--i, 0) * 120ms); }
+
+  /* Status timelines: entries settle in order, quickly. */
+  .reveal-quick { animation: seqUp 420ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 50ms); }
+
+  /* Page transitions */
+  .route-enter { animation: routeIn 380ms var(--ease-out) both; }
+
+  /* Icon swap inside the hero search */
+  .icon-swap { animation: iconSwap 260ms var(--ease-out) both; }
+
+  /* Overlays */
+  .overlay-backdrop { animation: fadeIn 240ms var(--ease-out) both; }
+  [data-state='closed'] > .overlay-backdrop, .overlay-backdrop[data-state='closed'] { animation: fadeOut 200ms var(--ease-in-out) both; }
+  .modal-panel { animation: modalIn 520ms var(--ease-spring) both; }
+  .modal-panel[data-state='closed'] { animation: modalOut 180ms var(--ease-in-out) both; }
+  .drawer-from-left { animation: drawerInL 480ms var(--ease-drawer) both; }
+  .drawer-from-right { animation: drawerInR 480ms var(--ease-drawer) both; }
+  [data-state='closed'] > .drawer-from-left { animation: drawerOutL 260ms var(--ease-in-out) both; }
+  [data-state='closed'] > .drawer-from-right { animation: drawerOutR 260ms var(--ease-in-out) both; }
+  .dropdown-panel { transform-origin: top right; animation: dropIn 300ms var(--ease-spring) both; }
+  .dropdown-panel[data-state='closed'] { animation: dropOut 140ms var(--ease-in-out) both; }
+  .toast-in { animation: toastIn 460ms var(--ease-spring) both; }
+}
+@media (prefers-reduced-motion: no-preference) and (max-width: 639px) {
+  .modal-panel { animation: sheetUp 460ms var(--ease-drawer) both; }
+  .modal-panel[data-state='closed'] { animation: sheetDown 220ms var(--ease-in-out) both; }
+}
+
+@keyframes staggerIn { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes lineUp { from { transform: translate3d(0, 110%, 0); } to { transform: none; } }
+@keyframes seqUp { from { opacity: 0; transform: translate3d(0, 12px, 0); } to { opacity: 1; transform: none; } }
+@keyframes routeIn { from { opacity: 0; transform: translate3d(0, 8px, 0); } to { opacity: 1; transform: none; } }
+@keyframes iconSwap { from { opacity: 0; transform: scale(.7) rotate(-8deg); } to { opacity: 1; transform: none; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modalIn { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.965); } to { opacity: 1; transform: none; } }
+@keyframes modalOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, 8px, 0) scale(.98); } }
+@keyframes sheetUp { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
+@keyframes sheetDown { from { transform: none; } to { transform: translate3d(0, 100%, 0); } }
+@keyframes drawerInL { from { transform: translate3d(-100%, 0, 0); } to { transform: none; } }
+@keyframes drawerInR { from { transform: translate3d(100%, 0, 0); } to { transform: none; } }
+@keyframes drawerOutL { from { transform: none; } to { transform: translate3d(-100%, 0, 0); } }
+@keyframes drawerOutR { from { transform: none; } to { transform: translate3d(100%, 0, 0); } }
+@keyframes dropIn { from { opacity: 0; transform: translate3d(0, -6px, 0) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes dropOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translate3d(0, -4px, 0) scale(.98); } }
+@keyframes toastIn { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.96); } to { opacity: 1; transform: none; } }

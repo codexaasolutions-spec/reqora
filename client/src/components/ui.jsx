@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { X, AlertTriangle, ChevronLeft, ChevronRight, RotateCw, Inbox } from 'lucide-react';
 import { label } from '../lib/api';
+import { CountUp, reduced, useIndicator } from './Motion';
 
 const TONES = {
   green: 'bg-emerald-50 text-emerald-800 ring-emerald-600/15 [--dot:theme(colors.emerald.500)]',
@@ -68,18 +69,28 @@ export const Field = ({ label: l, hint, children }) => (
   <label className="block"><span className="label">{l}</span>{children}{hint && <span className="mt-1.5 block text-xs text-ink-faint">{hint}</span>}</label>
 );
 
+// Spring entrance; Escape, backdrop and the close button play a short exit before unmounting.
 export function Modal({ title, onClose, children, wide }) {
+  const [state, setState] = useState('open');
+  const closing = useRef(false);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    if (reduced()) { onClose(); return; }
+    setState('closed'); setTimeout(onClose, 200);
+  }, [onClose]);
   useEffect(() => {
-    const h = (e) => e.key === 'Escape' && onClose();
+    const h = (e) => e.key === 'Escape' && close();
     window.addEventListener('keydown', h); const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', h); document.body.style.overflow = prev; };
-  }, [onClose]);
+  }, [close]);
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 animate-fade sm:items-center sm:p-6" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
-      <div className={`max-h-[92vh] w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} overflow-y-auto rounded-t-xl border border-line bg-surface shadow-deep animate-sheet sm:rounded-xl`} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-6" data-state={state} role="dialog" aria-modal="true" aria-label={title}>
+      <div className="overlay-backdrop absolute inset-0" onClick={close} />
+      <div data-state={state} className={`modal-panel relative max-h-[92vh] w-full ${wide ? 'max-w-2xl' : 'max-w-lg'} overflow-y-auto rounded-t-xl border border-line bg-surface shadow-deep sm:rounded-xl`}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-6 py-4">
           <h3 className="text-lg">{title}</h3>
-          <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-md text-slate transition-colors hover:bg-surface-2 hover:text-heading" aria-label="Close"><X size={17} /></button>
+          <button onClick={close} className="grid h-8 w-8 place-items-center rounded-md text-slate transition-colors hover:bg-surface-2 hover:text-heading" aria-label="Close"><X size={17} /></button>
         </div>
         <div className="px-6 py-5">{children}</div>
       </div>
@@ -127,7 +138,7 @@ export const Stat = ({ label: l, value, hint, tone, icon: Icon, accent }) => (
       <p className="text-[13px] text-slate">{l}</p>
       {Icon && <Icon size={16} className={accent ? 'text-cobalt-300' : 'text-ink-faint'} />}
     </div>
-    <p className={`tnum mt-3 text-[30px] font-semibold leading-tight tracking-tight ${tone === 'warn' ? 'text-brass-dark' : 'text-heading'}`}>{value ?? '-'}</p>
+    <p className={`tnum mt-3 text-[30px] font-semibold leading-tight tracking-tight ${tone === 'warn' ? 'text-brass-dark' : 'text-heading'}`}>{value === undefined || value === null ? '-' : <CountUp value={value} />}</p>
     {hint && <p className="mt-1 line-clamp-2 text-xs text-ink-faint">{hint}</p>}
   </div>
 );
@@ -137,7 +148,7 @@ export const Timeline = ({ items }) => (
     {items.map((h, i) => {
       const last = i === items.length - 1;
       return (
-        <li key={i} className="relative flex gap-4 text-sm">
+        <li key={i} className="reveal-quick relative flex gap-4 text-sm" style={{ '--i': i }}>
           <span className={`relative z-10 mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2 ${last ? 'border-cobalt bg-cobalt' : 'border-line-strong bg-ivory'}`} />
           <div><p className={`font-medium ${last ? 'text-heading' : 'text-graphite'}`}>{label(h.status)}</p>{h.note && <p className="text-slate">{h.note}</p>}
             <p className="mt-0.5 text-xs text-ink-faint">{new Date(h.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p></div>
@@ -147,17 +158,22 @@ export const Timeline = ({ items }) => (
   </ol>
 );
 
-// Segmented tabs used for filters and view switches.
-export const Tabs = ({ value, onChange, items }) => (
-  <div className="no-scrollbar inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-ivory p-0.5" role="tablist">
-    {items.map(([v, l, n]) => (
-      <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)}
-        className={`flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${value === v ? 'bg-surface-2 text-heading' : 'text-slate hover:text-heading'}`}>
-        {l}{n !== undefined && <span className={`tnum rounded px-1.5 text-[11px] ${value === v ? 'bg-surface-3 text-heading' : 'bg-surface text-ink-faint'}`}>{n}</span>}
-      </button>
-    ))}
-  </div>
-);
+// Segmented tabs used for filters and view switches. A single white pill glides to the active option.
+export function Tabs({ value, onChange, items }) {
+  const ref = useRef(null);
+  const box = useIndicator(ref, `${value}|${items.map((i) => i[2]).join()}`);
+  return (
+    <div ref={ref} className="no-scrollbar relative inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-surface-2 p-0.5" role="tablist">
+      {box && <span aria-hidden="true" className="tab-indicator" data-instant={box.animate ? undefined : ''} style={{ width: box.w, height: box.h, transform: `translate3d(${box.x}px, ${box.y}px, 0)` }} />}
+      {items.map(([v, l, n]) => (
+        <button key={v} role="tab" aria-selected={value === v} onClick={() => onChange(v)}
+          className={`relative z-[1] flex items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors duration-200 ${value === v ? 'text-heading' : 'text-slate hover:text-heading'}`}>
+          {l}{n !== undefined && <span className={`tnum rounded px-1.5 text-[11px] transition-colors duration-200 ${value === v ? 'bg-cobalt-50 text-cobalt-700' : 'bg-surface text-ink-faint'}`}>{n}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 // Key/value fact used in detail pages.
 export const Fact = ({ k, v, strong }) => (

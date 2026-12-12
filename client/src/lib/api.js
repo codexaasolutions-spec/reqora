@@ -5,12 +5,21 @@ export const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'h
 export const FILE_URL = API_URL.replace(/\/api$/, '');
 
 const api = axios.create({ baseURL: API_URL });
+
+// In-flight request tracking for the top progress bar. Requests made with { silent: true } (background polling) are ignored.
+let inflight = 0; const listeners = new Set();
+const bump = (d) => { const was = inflight > 0; inflight = Math.max(0, inflight + d); if (was !== inflight > 0) listeners.forEach((fn) => fn(inflight > 0)); };
+export const onApiActivity = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const settle = (config) => { if (config && !config.silent && config._tracked) { config._tracked = false; bump(-1); } };
+
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('reqora_token');
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (!config.silent) { config._tracked = true; bump(1); }
   return config;
 });
-api.interceptors.response.use((r) => r, (error) => {
+api.interceptors.response.use((r) => { settle(r.config); return r; }, (error) => {
+  settle(error.config);
   if (error.response?.status === 401 && localStorage.getItem('reqora_token')) {
     localStorage.removeItem('reqora_token');
     if (!location.pathname.startsWith('/login')) location.assign('/login');

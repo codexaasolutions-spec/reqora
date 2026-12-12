@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Menu, X, ArrowRight, Search, FilePlus2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
+import { Magnetic, RouteTransition, usePresence } from './Motion';
 
 export { Logo };
 
@@ -18,6 +19,7 @@ export function PublicLayout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
+  const [menuMounted, menuState] = usePresence(open, 260);
   const home = user ? `/${user.role}` : '/login';
   useEffect(() => setOpen(false), [pathname]);
 
@@ -30,7 +32,7 @@ export function PublicLayout() {
           <div className="order-3 w-full lg:order-none lg:w-auto lg:flex-1"><MarketplaceSearch /></div>
           <div className="ml-auto hidden items-center gap-2 lg:flex">
             {user ? <Link to={home} className="btn-secondary">My workspace <ArrowRight size={15} /></Link>
-              : <><Link to="/login" className="btn-ghost">Sign in</Link><Link to="/register" className="btn-primary">Create account</Link></>}
+              : <><Link to="/login" className="btn-ghost">Sign in</Link><Magnetic><Link to="/register" className="btn-primary">Create account</Link></Magnetic></>}
           </div>
           <button className="ml-auto grid h-10 w-10 place-items-center rounded-lg border border-line text-heading lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={19} /></button>
         </div>
@@ -42,10 +44,10 @@ export function PublicLayout() {
         </div>
       </header>
 
-      {open && (
-        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <div className="absolute inset-0 bg-black/60 animate-fade" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 right-0 flex w-[86%] max-w-sm flex-col border-l border-line bg-surface drawer-right">
+      {menuMounted && (
+        <div className="fixed inset-0 z-50 lg:hidden" data-state={menuState} role="dialog" aria-modal="true" aria-label="Menu">
+          <div className="overlay-backdrop absolute inset-0" onClick={() => setOpen(false)} />
+          <div className="drawer-from-right absolute inset-y-0 right-0 flex w-[86%] max-w-sm flex-col border-l border-line bg-surface shadow-deep">
             <div className="flex h-16 items-center justify-between border-b border-line px-5"><Logo />
               <button onClick={() => setOpen(false)} className="grid h-10 w-10 place-items-center rounded-lg border border-line" aria-label="Close menu"><X size={18} /></button></div>
             <nav className="flex flex-col p-3">
@@ -62,7 +64,7 @@ export function PublicLayout() {
       )}
 
       <a href="#main-content" className="skip-link">Skip to content</a>
-      <main id="main-content" className="flex-1"><Outlet /></main>
+      <main id="main-content" className="flex-1"><RouteTransition><Outlet /></RouteTransition></main>
       <Footer />
     </div>
   );

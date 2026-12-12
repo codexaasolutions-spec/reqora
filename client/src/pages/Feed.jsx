@@ -4,6 +4,7 @@ import useFetch from '../lib/useFetch';
 import { useAuth } from '../context/AuthContext';
 import { PageHeader, State, Empty, Pager } from '../components/ui';
 import RequestCard from '../components/RequestCard';
+import { Stagger } from '../components/Motion';
 
 // Open buyer requests (seller) or sourcing opportunities (supplier).
 export default function Feed() {
@@ -24,7 +25,7 @@ export default function Feed() {
         </div>
       </div>
       <State f={d} empty={d.data && !d.data.items.length && <Empty title={sup ? 'No open opportunities' : 'No requests to show'} hint={sup ? 'Escalated requests appear here when a seller needs sourcing help.' : 'New buyer requests will appear here.'} />}>
-        <div className="grid gap-4 xl:grid-cols-2">{d.data?.items.map((r) => <RequestCard key={r._id} request={r} to={`/${user.role}/requests/${r._id}`} sourcing={sup} />)}</div>
+        <Stagger replay={d.data?.items.map((r) => r._id).join()} step={45} className="grid gap-4 xl:grid-cols-2" itemClassName="[&>*]:h-full">{d.data?.items.map((r) => <RequestCard key={r._id} request={r} to={`/${user.role}/requests/${r._id}`} sourcing={sup} />)}</Stagger>
         <Pager page={page} pages={d.data?.pages} onChange={setPage} />
       </State>
     </>

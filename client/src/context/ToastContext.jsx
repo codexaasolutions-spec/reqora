@@ -17,7 +17,7 @@ export function ToastProvider({ children }) {
       {children}
       <div className="fixed bottom-5 right-5 z-[100] flex w-[340px] max-w-[calc(100vw-2.5rem)] flex-col gap-2" role="status" aria-live="polite">
         {toasts.map((t) => (
-          <div key={t.id} className="relative flex items-start gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-4 pr-10 text-sm text-heading shadow-deep animate-sheet">
+          <div key={t.id} className="relative flex items-start gap-3 overflow-hidden rounded-2xl border border-line bg-surface p-4 pr-10 text-sm text-heading shadow-deep toast-in">
             <span className={`absolute inset-y-0 left-0 w-1 ${t.type === 'error' ? 'bg-rose-400' : 'bg-cobalt'}`} />
             {t.type === 'error' ? <AlertCircle size={18} className="mt-0.5 shrink-0 text-rose-600" /> : <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-cobalt-300" />}
             <span className="leading-snug">{t.message}</span>
