@@ -8,25 +8,35 @@ export const reduced = () => typeof window !== 'undefined' && !!window.matchMedi
 const finePointer = () => typeof window !== 'undefined' && !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
 /* ------------------------------------------------------------------ in view */
-// One shared IntersectionObserver for every reveal on the page.
+// Content must never stay hidden. Three independent triggers reveal an element:
+// 1) it is already on screen when it mounts, 2) a shared IntersectionObserver, 3) a scroll check as a backup.
 const watchers = new Map();
-let sharedIO = null;
+let sharedIO = null; let scrollBound = false; let scrollRaf = 0;
+const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < (window.innerHeight || 800) && r.width + r.height > 0; };
+const fire = (el) => { const fn = watchers.get(el); if (!fn) return; watchers.delete(el); sharedIO?.unobserve(el); fn(); };
+function scrollCheck() { scrollRaf = 0; watchers.forEach((_, el) => { if (onScreen(el)) fire(el); }); }
 function observe(el, cb) {
-  if (typeof IntersectionObserver === 'undefined') { cb(); return () => {}; }
-  sharedIO ||= new IntersectionObserver((entries) => entries.forEach((e) => {
-    if (!e.isIntersecting) return;
-    const fn = watchers.get(e.target); watchers.delete(e.target); sharedIO.unobserve(e.target); fn?.();
-  }), { rootMargin: '0px 0px -8% 0px', threshold: 0 });
-  watchers.set(el, cb); sharedIO.observe(el);
+  watchers.set(el, cb);
+  if (typeof IntersectionObserver !== 'undefined') {
+    sharedIO ||= new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) fire(e.target); }), { rootMargin: '0px 0px -6% 0px', threshold: 0 });
+    sharedIO.observe(el);
+  }
+  if (!scrollBound) {
+    scrollBound = true;
+    const on = () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(scrollCheck); };
+    window.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
+  }
   return () => { watchers.delete(el); sharedIO?.unobserve(el); };
 }
 
-// True once the element has entered the viewport (immediately when motion is reduced).
+// True once the element has entered the viewport (immediately when motion is reduced or when already visible).
 export function useInView(ref) {
   const [inView, setInView] = useState(reduced);
   useEffect(() => {
-    if (inView || !ref.current) return undefined;
-    return observe(ref.current, () => setInView(true));
+    const el = ref.current;
+    if (inView || !el) return undefined;
+    if (onScreen(el)) { setInView(true); return undefined; }
+    return observe(el, () => setInView(true));
   }, [inView, ref]);
   return inView;
 }
@@ -58,6 +68,8 @@ export function RevealImg({ variant = 'mask', className = '', wrapClassName = ''
   const on = useInView(wrap);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { if (el.current?.complete && el.current.naturalWidth) setLoaded(true); }, [img.src]);
+  // Safety net: once on screen, a photo is shown within 2.5s even if its load event was missed.
+  useEffect(() => { if (!on || loaded) return undefined; const t = setTimeout(() => setLoaded(true), 2500); return () => clearTimeout(t); }, [on, loaded]);
   useParallax(wrap, inner, parallax);
   return (
     <span ref={wrap} className={`img-reveal img-reveal--${variant} ${on && loaded ? 'is-in' : ''} ${wrapClassName}`} style={{ '--d': `${delay}ms` }}>

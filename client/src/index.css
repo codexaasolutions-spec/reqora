@@ -226,9 +226,10 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
   .stagger.is-in > .stagger-item { animation: staggerIn 560ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--step, 55ms)); }
 
   /* Mask reveal: wipes upward while the photo settles from a slight zoom. */
-  .img-reveal--mask { clip-path: inset(100% 0 0 0); transition: clip-path 600ms var(--ease-out) var(--d, 0ms); }
+  /* The clip sits on the inner layer so the observed wrapper always has a visible box. */
+  .img-reveal--mask .img-reveal__inner { clip-path: inset(100% 0 0 0); transition: clip-path 600ms var(--ease-out) var(--d, 0ms); }
   .img-reveal--mask img { transform: scale(1.1); transition: transform 900ms var(--ease-out) var(--d, 0ms); }
-  .img-reveal--mask.is-in { clip-path: inset(0 0 0 0); }
+  .img-reveal--mask.is-in .img-reveal__inner { clip-path: inset(0 0 0 0); }
   .img-reveal--mask.is-in img { transform: scale(1.02); }
   .group:hover .img-reveal--mask.is-in img { transform: scale(1.06); transition-duration: 700ms; transition-delay: 0ms; }
 
