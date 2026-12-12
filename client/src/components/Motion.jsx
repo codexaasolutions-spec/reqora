@@ -55,11 +55,13 @@ export function InView({ as: Tag = 'div', className = '', children, ...rest }) {
 }
 
 // Staggers its direct children in sequence. Change `replay` to run the entrance again (for example after filtering).
+// The container element is never remounted (the observer watches it); only the items are re-keyed on replay.
 export function Stagger({ as: Tag = 'div', itemAs: Item = 'div', itemClassName = '', step = 55, className = '', children, replay, ...rest }) {
   const ref = useRef(null); const on = useInView(ref);
-  let i = 0;
-  const items = Children.map(children, (c) => (c ? <Item className={`stagger-item ${itemClassName}`} style={{ '--i': Math.min(i++, 11), '--step': `${step}ms` }}>{c}</Item> : c));
-  return <Tag key={replay} ref={ref} className={`stagger ${on ? 'is-in' : ''} ${className}`} {...rest}>{items}</Tag>;
+  const items = Children.toArray(children).filter(Boolean).map((c, i) => (
+    <Item key={`${replay ?? ''}|${c.key ?? i}`} className={`stagger-item ${itemClassName}`} style={{ '--i': Math.min(i, 11), '--step': `${step}ms` }}>{c}</Item>
+  ));
+  return <Tag ref={ref} className={`stagger ${on ? 'is-in' : ''} ${className}`} {...rest}>{items}</Tag>;
 }
 
 // Image that reveals when both loaded and visible. variant "mask" wipes up behind a clip, "soft" fades and settles.
