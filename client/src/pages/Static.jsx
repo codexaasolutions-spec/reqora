@@ -16,7 +16,7 @@ const Hero = ({ eyebrow, title, sub, children, pic }) => (
         {sub && <p className="hero-seq mt-4 max-w-xl text-[16.5px] leading-relaxed text-slate" style={{ '--d': '260ms' }}>{sub}</p>}
         {children && <div className="hero-seq mt-7 flex flex-wrap gap-3" style={{ '--d': '360ms' }}>{children}</div>}
       </div>
-      {pic && <div className="relative hidden aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface-2 lg:block"><RevealImg src={`${FILE_URL}/uploads/demo/${pic}.jpg`} delay={160} parallax={12} className="object-cover" /></div>}
+      {pic && <div className="relative hidden aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface-2 lg:block"><RevealImg src={`${FILE_URL}/uploads/demo/${pic}.jpg`} delay={60} parallax={12} fetchpriority="high" className="object-cover" /></div>}
     </div>
   </section>
 );

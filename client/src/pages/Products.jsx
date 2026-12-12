@@ -12,7 +12,7 @@ export const ProductCard = ({ p }) => {
     <Link to={`/products/${p._id}`} className="catalog-card product-card group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
       <div className="product-image relative aspect-square overflow-hidden bg-surface-2">
         {p.image
-          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" className="object-contain p-3" />
+          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" decoding="async" className="object-contain p-3" />
           : <div className="grid h-full place-items-center"><Package size={36} className="text-line-strong" /></div>}
         {p.stock === 0 && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-heading">Sold out</span>}
         {low && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-brass-dark">Only {p.stock} left</span>}
@@ -146,7 +146,7 @@ export function ProductDetail() {
           </nav>
           <div className="grid gap-10 lg:grid-cols-[1.1fr_1fr] lg:gap-14">
             <div className="relative aspect-square overflow-hidden rounded-2xl border border-line bg-surface-2">
-              {p.image ? <RevealImg variant="mask" src={img(p.image)} alt={p.name} className="object-contain p-6" /> : <div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div>}
+              {p.image ? <RevealImg variant="mask" src={img(p.image)} alt={p.name} fetchpriority="high" className="object-contain p-6" /> : <div className="grid h-full place-items-center"><Package size={64} className="text-line-strong" /></div>}
             </div>
             <div className="product-summary">
               <p className="text-sm text-ink-faint">{[p.brand, p.category?.name].filter(Boolean).join(' · ')}</p>

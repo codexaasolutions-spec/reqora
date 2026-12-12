@@ -95,9 +95,9 @@ function Hero({ stats, cats }) {
 
         {/* Real product photography */}
         <div className="hero-collection grid grid-cols-2 gap-4">
-          <Tile src={photo('lounge-chair')} label="Furniture & living" className="row-span-2 min-h-[260px]" delay={200} parallax={14} />
-          <Tile src={photo('laptop-silver')} label="Electronics" className="aspect-square" delay={330} parallax={8} />
-          <Tile src={photo('running-shoes')} label="Fashion" className="aspect-square" delay={440} parallax={8} />
+          <Tile src={photo('lounge-chair')} label="Furniture & living" className="row-span-2 min-h-[260px]" delay={40} parallax={14} priority />
+          <Tile src={photo('laptop-silver')} label="Electronics" className="aspect-square" delay={100} parallax={8} priority />
+          <Tile src={photo('running-shoes')} label="Fashion" className="aspect-square" delay={160} parallax={8} />
         </div>
         </div>
         </div>
@@ -121,10 +121,10 @@ function CategoryDirectory({ categories }) {
   );
 }
 
-const Tile = ({ src, label, className = '', delay = 0, parallax = 0 }) => (
+const Tile = ({ src, label, className = '', delay = 0, parallax = 0, priority = false }) => (
   <Link to="/products" aria-label={`Explore ${label}`} className={`group relative overflow-hidden rounded-xl border border-line bg-surface-2 ${className}`}>
-    <RevealImg src={src} alt={label} delay={delay} parallax={parallax} className="object-cover" />
-    <span className="hero-seq absolute inset-x-0 bottom-0 flex items-center justify-between bg-ivory/95 px-4 py-3 text-xs font-medium text-heading" style={{ '--d': `${delay + 450}ms` }}>{label}<ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5" /></span>
+    <RevealImg src={src} alt={label} delay={delay} parallax={parallax} fetchpriority={priority ? 'high' : 'auto'} decoding="async" className="object-cover" />
+    <span className="hero-seq absolute inset-x-0 bottom-0 flex items-center justify-between bg-ivory/95 px-4 py-3 text-xs font-medium text-heading" style={{ '--d': `${delay + 250}ms` }}>{label}<ArrowRight size={14} className="transition-transform duration-300 group-hover:translate-x-0.5" /></span>
   </Link>
 );
 
@@ -140,7 +140,7 @@ function Categories({ cats }) {
           {items.map((c, i) => (
             <Link key={c._id} to={`/products?category=${c._id}`} className="group overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
               <div className="relative aspect-[4/3] overflow-hidden bg-surface-2">
-                {CAT_PIC[c.slug] && <RevealImg src={photo(CAT_PIC[c.slug])} alt="" loading="lazy" delay={120 + i * 70} className="object-cover" />}
+                {CAT_PIC[c.slug] && <RevealImg src={photo(CAT_PIC[c.slug])} alt="" loading="lazy" delay={i * 50} decoding="async" className="object-cover" />}
               </div>
               <div className="flex items-center justify-between px-4 py-3"><p className="text-sm font-medium text-heading">{c.name}</p><ArrowRight size={14} className="text-ink-faint transition duration-300 group-hover:translate-x-0.5 group-hover:text-heading" /></div>
             </Link>

@@ -272,7 +272,7 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
   .catalog-card:hover, a.request-card:hover { transform: translate3d(0, -3px, 0); }
   .catalog-card:hover .img-reveal.is-in img { transform: scale(1.03); }
 }
-.catalog-card .img-reveal img { transition: opacity 500ms var(--ease-out), transform 600ms var(--ease-out); }
+.catalog-card .img-reveal img { transition: opacity 250ms var(--ease-out), transform 450ms var(--ease-out); }
 
 @media (prefers-reduced-motion: no-preference) {
   /* Scroll reveals */
@@ -284,14 +284,14 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
   .stagger.is-in > .stagger-item { animation: staggerIn 560ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--step, 55ms)); }
 
   /* Mask reveal: wipes upward while the photo settles from a slight zoom. */
-  .img-reveal--mask { clip-path: inset(100% 0 0 0); transition: clip-path 950ms var(--ease-out) var(--d, 0ms); }
-  .img-reveal--mask img { transform: scale(1.14); transition: transform 1400ms var(--ease-out) var(--d, 0ms); }
+  .img-reveal--mask { clip-path: inset(100% 0 0 0); transition: clip-path 600ms var(--ease-out) var(--d, 0ms); }
+  .img-reveal--mask img { transform: scale(1.1); transition: transform 900ms var(--ease-out) var(--d, 0ms); }
   .img-reveal--mask.is-in { clip-path: inset(0 0 0 0); }
   .img-reveal--mask.is-in img { transform: scale(1.02); }
   .group:hover .img-reveal--mask.is-in img { transform: scale(1.06); transition-duration: 700ms; transition-delay: 0ms; }
 
   /* Soft reveal for product photos on light backgrounds. */
-  .img-reveal--soft img { opacity: 0; transform: scale(1.04); transition: opacity 500ms var(--ease-out), transform 800ms var(--ease-out); }
+  .img-reveal--soft img { opacity: 0; transform: scale(1.03); transition: opacity 250ms var(--ease-out), transform 450ms var(--ease-out); }
   .img-reveal--soft.is-in img { opacity: 1; transform: none; }
 
   /* Hero sequence: lines rise out of a clip, the rest follows in order. */

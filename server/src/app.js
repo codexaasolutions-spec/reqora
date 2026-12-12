@@ -1,6 +1,7 @@
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import morgan from 'morgan';
 import fs from 'fs';
 import path from 'path';
@@ -25,10 +26,17 @@ app.use(helmet({
   contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } },
 }));
 app.use(cors({ origin: env.clientOrigin.split(','), credentials: true }));
+app.use(compression()); // gzip JSON, JS, CSS and HTML
 app.use(express.json({ limit: '1mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
-app.use('/uploads', express.static(path.join(here, '../uploads')));
+// Uploaded file names never change, so browsers can cache them for a long time.
+app.use('/uploads', express.static(path.join(here, '../uploads'), { maxAge: '30d', immutable: true }));
 
+// Public catalogue reads are the same for every visitor: let browsers reuse them for a minute.
+app.use(['/api/public', '/api/categories', '/api/products'], (req, res, next) => {
+  if (req.method === 'GET' && !req.headers.authorization) res.set('Cache-Control', 'public, max-age=60');
+  next();
+});
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', time: new Date().toISOString() }));
 app.use('/api/auth', auth);
 app.use('/api', catalog);               // /categories, /products...
@@ -44,8 +52,10 @@ app.use('/api', (_req, res) => res.status(404).json({ message: 'Endpoint not fou
 
 // Production: serve the built React app from the same origin, with SPA fallback for client routes.
 if (fs.existsSync(path.join(clientDist, 'index.html'))) {
-  app.use(express.static(clientDist, { index: false, maxAge: '1h' }));
-  app.get('*', (req, res, next) => (req.path.startsWith('/uploads') ? next() : res.sendFile(path.join(clientDist, 'index.html'))));
+  // Hashed build assets are cached for a year; index.html is always revalidated so new deploys show at once.
+  app.use('/assets', express.static(path.join(clientDist, 'assets'), { maxAge: '1y', immutable: true }));
+  app.use(express.static(clientDist, { index: false, maxAge: '1d' }));
+  app.get('*', (req, res, next) => (req.path.startsWith('/uploads') ? next() : res.sendFile(path.join(clientDist, 'index.html'), { headers: { 'Cache-Control': 'no-cache' } })));
 }
 app.use(errorHandler);
 export default app;

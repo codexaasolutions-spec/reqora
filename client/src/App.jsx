@@ -1,21 +1,26 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { PublicLayout } from './components/Public';
-import Layout from './components/Layout';
+const Layout = lazy(() => import('./components/Layout'));
 import { Loading } from './components/ui';
 import { TopProgress } from './components/Motion';
 import Home from './pages/Home';
-import Products, { ProductDetail } from './pages/Products';
-import { HowItWorks, Community, RoleLanding, NotFound } from './pages/Static';
-import { Login, Register } from './pages/Auth';
-import { Overview, Notifications, Profile, Orders } from './pages/Shared';
-import RequestDetail from './pages/RequestDetail';
-import OrderDetail from './pages/OrderDetail';
-import Feed from './pages/Feed';
-import { MyRequests, CreateRequest } from './pages/Buyer';
-import { SellerProducts, SellerOffers, Escalations } from './pages/Seller';
-import { SupplierOffers } from './pages/Supplier';
-import { AdminUsers, AdminProducts, AdminCategories, AdminRequests, AdminOffers, AdminSettings } from './pages/Admin';
+// Home ships in the first bundle; every other page loads on demand so the landing page stays small.
+const named = (load, name) => lazy(() => load().then((m) => ({ default: m[name] })));
+const products = () => import('./pages/Products'); const statics = () => import('./pages/Static');
+const auth = () => import('./pages/Auth'); const shared = () => import('./pages/Shared');
+const buyer = () => import('./pages/Buyer'); const seller = () => import('./pages/Seller'); const admin = () => import('./pages/Admin');
+const Products = named(products, 'default'); const ProductDetail = named(products, 'ProductDetail');
+const HowItWorks = named(statics, 'HowItWorks'); const Community = named(statics, 'Community'); const RoleLanding = named(statics, 'RoleLanding'); const NotFound = named(statics, 'NotFound');
+const Login = named(auth, 'Login'); const Register = named(auth, 'Register');
+const Overview = named(shared, 'Overview'); const Notifications = named(shared, 'Notifications'); const Profile = named(shared, 'Profile'); const Orders = named(shared, 'Orders');
+const RequestDetail = lazy(() => import('./pages/RequestDetail')); const OrderDetail = lazy(() => import('./pages/OrderDetail')); const Feed = lazy(() => import('./pages/Feed'));
+const MyRequests = named(buyer, 'MyRequests'); const CreateRequest = named(buyer, 'CreateRequest');
+const SellerProducts = named(seller, 'SellerProducts'); const SellerOffers = named(seller, 'SellerOffers'); const Escalations = named(seller, 'Escalations');
+const SupplierOffers = named(() => import('./pages/Supplier'), 'SupplierOffers');
+const AdminUsers = named(admin, 'AdminUsers'); const AdminProducts = named(admin, 'AdminProducts'); const AdminCategories = named(admin, 'AdminCategories');
+const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(admin, 'AdminOffers'); const AdminSettings = named(admin, 'AdminSettings');
 
 function Guard({ role }) {
   const { user, loading } = useAuth(); const loc = useLocation();
@@ -30,6 +35,7 @@ export default function App() {
   return (
     <>
     <TopProgress />
+    <Suspense fallback={<div className="mx-auto max-w-5xl p-8"><Loading /></div>}>
     <Routes>
       <Route element={<PublicLayout />}>
         <Route path="/" element={<Home />} />
@@ -92,6 +98,7 @@ export default function App() {
         <Route path="settings" element={<AdminSettings />} />
       </Route>
     </Routes>
+    </Suspense>
     </>
   );
 }
