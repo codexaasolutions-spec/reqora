@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, ImagePlus, X, MapPin, ArrowUpRight, Search } from 'lucide-react';
-import api, { errMsg, money, dateFmt } from '../lib/api';
+import api, { errMsg, money, dateFmt, budgetRange } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, State, Empty, Badge, Field, Pager, Tabs } from '../components/ui';
@@ -28,7 +28,7 @@ export function MyRequests() {
                 <p className="mt-2 truncate text-[15px] font-semibold text-heading group-hover:text-cobalt-700">{r.title}</p>
               </div>
               <Metric k="Qty" v={r.quantity} />
-              <Metric k="Budget" v={r.budget ? money(r.budget) : 'Open'} />
+              <Metric k="Budget" v={budgetRange(r)} />
               <div className="flex items-center gap-3 sm:justify-end">
                 <span className={`flex min-w-[96px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${r.pendingOffers ? 'bg-cobalt text-white' : 'bg-ivory-200 text-slate'}`}><Glyph name="offers" size={15} />{r.pendingOffers || 0} {r.pendingOffers === 1 ? 'offer' : 'offers'}</span>
                 <ArrowUpRight size={16} className="hidden text-ink-faint transition group-hover:text-cobalt sm:block" />
@@ -45,7 +45,7 @@ const Metric = ({ k, v }) => <div className="sm:min-w-[110px] sm:text-right"><p 
 export function CreateRequest() {
   const nav = useNavigate(); const toast = useToast(); const [sp] = useSearchParams();
   const cats = useFetch('/categories');
-  const [f, setF] = useState({ title: sp.get('title') || '', description: '', category: '', quantity: 1, budget: '', deliveryCity: '' });
+  const [f, setF] = useState({ title: sp.get('title') || '', description: '', category: '', quantity: 1, minBudget: '', budget: '', deliveryCity: '', brand: '', condition: 'any', specs: '' });
   const [file, setFile] = useState(null); const [preview, setPreview] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   useEffect(() => { if (!file) { setPreview(''); return undefined; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
@@ -55,14 +55,16 @@ export function CreateRequest() {
     setFile(x);
   };
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true);
+    e.preventDefault();
+    if (f.minBudget && f.budget && Number(f.minBudget) > Number(f.budget)) { toast('Minimum budget cannot be more than the maximum budget', 'error'); return; }
+    setBusy(true);
     try {
       const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file);
       const { data } = await api.post('/requests', fd); toast('Request posted. Sellers will be notified.'); nav(`/buyer/requests/${data.request._id}`);
     } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
   };
   const catName = cats.data?.items.find((c) => c._id === f.category)?.name;
-  const filled = [f.title, f.description, f.quantity, f.budget, f.deliveryCity, f.category].filter(Boolean).length;
+  const filled = [f.title, f.description, f.quantity, f.budget || f.minBudget, f.deliveryCity, f.category, f.brand, f.specs].filter(Boolean).length;
 
   return (
     <>
@@ -71,7 +73,12 @@ export function CreateRequest() {
         <form onSubmit={submit} className="rfq-form panel space-y-8 p-6 sm:p-8">
           <Step n="01" t="What do you need?">
             <Field label="Request title"><input className="input text-base" required maxLength={160} placeholder="e.g. Dell laptop, i5, 16GB RAM" value={f.title} onChange={set('title')} /></Field>
-            <Field label="Product specifications" hint="Include brand or model, materials, dimensions, condition and warranty requirements."><textarea className="input" rows={5} required value={f.description} onChange={set('description')} /></Field>
+            <Field label="Describe what you need" hint="Write in English, Urdu or Roman Urdu. Say what it is for and anything that matters to you."><textarea dir="auto" className="input" rows={4} required value={f.description} onChange={set('description')} placeholder="e.g. Office ke liye laptop chahiye, battery achi ho, warranty ke sath" /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Preferred brand" hint="Optional"><input dir="auto" className="input" maxLength={80} placeholder="e.g. Dell, HP, any" value={f.brand} onChange={set('brand')} /></Field>
+              <Field label="Condition"><select className="input" value={f.condition} onChange={set('condition')}><option value="any">Any condition</option><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></Field>
+            </div>
+            <Field label="Specifications" hint="Optional · one per line, e.g. RAM: 16GB, Colour: black, Size: 15 inch"><textarea dir="auto" className="input" rows={3} maxLength={2000} value={f.specs} onChange={set('specs')} /></Field>
             <div role="group" aria-label="Category"><span className="label">Category</span>
               <div className="flex flex-wrap gap-2">
                 {[{ _id: '', name: 'Not sure' }, ...(cats.data?.items || [])].map((c) => (
@@ -80,9 +87,10 @@ export function CreateRequest() {
             </div>
           </Step>
           <Step n="02" t="Quantity, budget & delivery">
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Minimum budget (Rs)" hint="Optional · total for all units"><input className="input" type="number" min="0" value={f.minBudget} onChange={set('minBudget')} /></Field>
+              <Field label="Maximum budget (Rs)" hint="Optional · total for all units"><input className="input" type="number" min="0" value={f.budget} onChange={set('budget')} /></Field>
               <Field label="Quantity"><input className="input" type="number" min="1" required value={f.quantity} onChange={set('quantity')} /></Field>
-              <Field label="Total budget (Rs)" hint="Optional"><input className="input" type="number" min="0" value={f.budget} onChange={set('budget')} /></Field>
               <Field label="Delivery city"><input className="input" value={f.deliveryCity} onChange={set('deliveryCity')} /></Field>
             </div>
           </Step>
@@ -118,14 +126,14 @@ export function CreateRequest() {
               <p className="mt-2 line-clamp-3 text-sm text-slate">{f.description || 'Your description and specifications will appear here.'}</p>
               <div className="mt-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-pearl text-center">
                 <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">Qty</p><p className="mt-0.5 text-sm font-semibold">{f.quantity || '—'}</p></div>
-                <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">Budget</p><p className="mt-0.5 truncate text-sm font-semibold">{f.budget ? money(f.budget) : 'Open'}</p></div>
+                <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">Budget</p><p className="mt-0.5 truncate text-sm font-semibold">{budgetRange({ minBudget: Number(f.minBudget) || 0, budget: Number(f.budget) || 0 })}</p></div>
                 <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">City</p><p className="mt-0.5 flex items-center justify-center gap-1 truncate text-sm font-semibold"><MapPin size={11} />{f.deliveryCity || '—'}</p></div>
               </div>
             </div>
           </div>
           <div className="mt-4 rounded-2xl border border-line bg-pearl p-4">
-            <div className="flex items-center justify-between text-xs"><span className="font-semibold text-heading">Request detail</span><span className="tnum text-ink-faint">{filled}/6</span></div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ivory-200"><div className="h-full rounded-full bg-cobalt transition-all duration-500" style={{ width: `${(filled / 6) * 100}%` }} /></div>
+            <div className="flex items-center justify-between text-xs"><span className="font-semibold text-heading">Request detail</span><span className="tnum text-ink-faint">{filled}/8</span></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ivory-200"><div className="h-full rounded-full bg-cobalt transition-all duration-500" style={{ width: `${(filled / 8) * 100}%` }} /></div>
             <p className="mt-2 flex items-center gap-1.5 text-xs text-slate"><Search size={12} /> Detailed requests receive more accurate offers.</p>
           </div>
         </aside>

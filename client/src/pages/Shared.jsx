@@ -228,6 +228,12 @@ export function Profile() {
   const { user, setUser } = useAuth(); const toast = useToast();
   const [f, setF] = useState({ name: user.name, phone: user.phone || '', address: user.address || '', city: user.city || '', businessName: user.businessName || '', businessDescription: user.businessDescription || '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
+  const [prefs, setPrefs] = useState({ requests: true, offers: true, orders: true, messages: true, ...(user.notifyPrefs || {}) });
+  const togglePref = async (k) => {
+    const next = { ...prefs, [k]: !prefs[k] }; setPrefs(next);
+    try { const { data } = await api.patch('/auth/me', { notifyPrefs: next }); setUser(data.user); toast('Notification preferences saved'); } catch (x) { setPrefs(prefs); toast(errMsg(x), 'error'); }
+  };
+  const PREFS = [['requests', 'Requests', 'New matching requests, escalations, expiry'], ['offers', 'Offers', 'New, accepted and declined offers'], ['orders', 'Orders & payments', 'Order status, payments, disputes, reviews'], ['messages', 'Messages', 'New chat messages']];
   const biz = user.role === 'seller' || user.role === 'supplier';
   const save = async (e) => { e.preventDefault(); try { const { data } = await api.patch('/auth/me', f); setUser(data.user); toast('Profile saved'); } catch (x) { toast(errMsg(x), 'error'); } };
   const change = async (e) => { e.preventDefault(); try { await api.post('/auth/change-password', pw); setPw({ currentPassword: '', newPassword: '' }); toast('Password updated'); } catch (x) { toast(errMsg(x), 'error'); } };
@@ -264,6 +270,15 @@ export function Profile() {
               {biz && <Field label="Business description"><textarea className="input" rows={3} value={f.businessDescription} onChange={set('businessDescription')} /></Field>}
               <div className="flex justify-end"><button className="btn-primary">Save changes</button></div>
             </form>
+          </Section>
+          <Section title="Notification preferences">
+            <ul className="-my-2 divide-y divide-line">{PREFS.map(([k, l, h]) => (
+              <li key={k} className="flex items-center justify-between gap-6 py-3">
+                <span><span className="block text-sm font-medium text-heading">{l}</span><span className="block text-xs text-slate">{h}</span></span>
+                <label className="relative inline-flex shrink-0 cursor-pointer"><input type="checkbox" className="peer sr-only" checked={prefs[k]} onChange={() => togglePref(k)} aria-label={l} />
+                  <span className="h-6 w-11 rounded-full bg-line-strong transition peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition peer-checked:translate-x-5" /></label>
+              </li>))}</ul>
+            <p className="mt-3 text-xs text-ink-faint">Account and security notices are always sent.</p>
           </Section>
           <Section title="Security">
             <form onSubmit={change} className="grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">

@@ -1,4 +1,4 @@
-import { Notification, AuditLog } from '../models/index.js';
+import { Notification, AuditLog, User } from '../models/index.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -28,8 +28,22 @@ export function paging(query, defLimit = 12) {
 }
 export const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Notification type -> preference category (see User.notifyPrefs). Types not listed are always delivered.
+export const NOTIFY_CATEGORY = {
+  new_request: 'requests', request: 'requests', request_cancelled: 'requests', escalated: 'requests', sourcing_request: 'requests',
+  new_offer: 'offers', offer_accepted: 'offers', offer_rejected: 'offers', sourcing_offer: 'offers', sourcing_accepted: 'offers', sourcing_rejected: 'offers', sourcing_update: 'offers',
+  order_update: 'orders', payment_update: 'orders', new_order: 'orders', dispute: 'orders', review: 'orders', payout: 'orders',
+  message: 'messages',
+};
 export async function notify(user, type, message, link) {
-  try { await Notification.create({ user, type, message, link }); } catch (e) { console.error('notify failed', e.message); }
+  try {
+    const cat = NOTIFY_CATEGORY[type];
+    if (cat) {
+      const u = await User.findById(user).select('notifyPrefs').lean();
+      if (u?.notifyPrefs?.[cat] === false) return;
+    }
+    await Notification.create({ user, type, message, link });
+  } catch (e) { console.error('notify failed', e.message); }
 }
 export async function audit(actor, action, target, meta) {
   try { await AuditLog.create({ actor, action, target, meta }); } catch (e) { console.error('audit failed', e.message); }

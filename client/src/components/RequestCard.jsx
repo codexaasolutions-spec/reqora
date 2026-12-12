@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Package, CalendarDays, Users, Tag } from 'lucide-react';
 import { Badge } from './ui';
-import { money, dateFmt } from '../lib/api';
+import { dateFmt, budgetRange, label } from '../lib/api';
 
 export default function RequestCard({ request: r, to, sourcing = false }) {
   const Tag = to ? Link : 'article';
@@ -12,12 +12,14 @@ export default function RequestCard({ request: r, to, sourcing = false }) {
           <p className="mb-3 text-[11px] font-medium uppercase tracking-wider text-ink-faint">{r.category?.name || 'General request'}</p>
           <h3 className="line-clamp-2 text-[18px] leading-snug text-heading group-hover:text-cobalt-300">{r.title}</h3>
         </div>
-        <div className="shrink-0 text-right"><p className="text-[10px] uppercase tracking-wider text-ink-faint">{sourcing ? 'Buyer budget' : 'Budget'}</p><p className="tnum mt-1 text-lg font-semibold text-heading">{r.budget ? money(r.budget) : 'Open'}</p></div>
+        <div className="shrink-0 text-right"><p className="text-[10px] uppercase tracking-wider text-ink-faint">{sourcing ? 'Buyer budget' : 'Budget'}</p><p className="tnum mt-1 text-lg font-semibold text-heading">{budgetRange(r)}</p></div>
       </div>
       <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate">{r.description}</p>
       {sourcing && r.escalation?.note && <p className="mt-3 line-clamp-2 border-l-2 border-brass pl-3 text-xs text-brass-dark">Seller note: {r.escalation.note}</p>}
       <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate">
         <span className="inline-flex items-center gap-1.5"><Package size={13} /> Quantity {r.quantity}</span>
+        {r.brand && <span className="inline-flex items-center gap-1.5">Brand: {r.brand}</span>}
+        {r.condition && r.condition !== 'any' && <span className="inline-flex items-center gap-1.5">{label(r.condition)}</span>}
         {r.deliveryCity && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{r.deliveryCity}</span>}
         <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{dateFmt(r.createdAt)}{r.expiresAt && ` · until ${dateFmt(r.expiresAt)}`}</span>
         {r.offerCount !== undefined && <span className="inline-flex items-center gap-1.5"><Tag size={13} />{r.offerCount} {r.offerCount === 1 ? 'offer' : 'offers'}</span>}

@@ -43,5 +43,7 @@ export const img = (path, w = 1000, ratio) => {
 };
 export const money = (n) => (n === undefined || n === null ? '-' : 'Rs ' + Number(n).toLocaleString('en-PK'));
 export const dateFmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+// Buyer budget as a range: "Rs 50,000 – Rs 80,000", "Up to Rs 80,000" or "Open".
+export const budgetRange = (r) => (r?.minBudget && r?.budget ? `${money(r.minBudget)} – ${money(r.budget)}` : r?.budget ? `Up to ${money(r.budget)}` : r?.minBudget ? `From ${money(r.minBudget)}` : 'Open');
 export const label = (s) => (s ? s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : '');
 export default api;

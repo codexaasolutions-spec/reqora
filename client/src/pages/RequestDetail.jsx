@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Clock, MapPin, Trophy, Zap, AlertTriangle, Store, Check, MessageSquare, Bookmark, BookmarkCheck, Users, Sparkle } from 'lucide-react';
-import api, { errMsg, money, dateFmt, img, label } from '../lib/api';
+import api, { errMsg, money, dateFmt, img, label, budgetRange } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -132,9 +132,11 @@ export default function RequestDetail() {
               <div className={`grid ${req.image ? 'md:grid-cols-[1fr_240px]' : ''}`}>
                 <div className="p-6">
                   <p dir="auto" className="whitespace-pre-line leading-relaxed text-slate">{req.description}</p>
+                  {req.specs && <div className="mt-4 rounded-xl bg-surface-2 p-4"><p className="text-xs font-medium uppercase tracking-[.06em] text-ink-faint">Specifications</p><p dir="auto" className="mt-1.5 whitespace-pre-line text-sm text-heading">{req.specs}</p></div>}
                   <dl className="mt-6 grid grid-cols-2 gap-5 border-t border-line pt-5 sm:grid-cols-4">
-                    <Fact k="Quantity" v={req.quantity} strong /><Fact k="Budget" v={req.budget ? money(req.budget) : 'Open'} strong />
+                    <Fact k="Quantity" v={req.quantity} strong /><Fact k="Budget" v={budgetRange(req)} strong />
                     <Fact k="Category" v={req.category?.name || '—'} /><Fact k="Deliver to" v={req.deliveryCity || '—'} />
+                    <Fact k="Preferred brand" v={req.brand || 'Any'} /><Fact k="Condition" v={label(req.condition || 'any') === 'Any' ? 'Any' : label(req.condition)} />
                     {req.expiresAt && <Fact k={req.status === 'expired' ? 'Expired' : 'Open until'} v={dateFmt(req.expiresAt)} />}
                     {req.participantCount > 0 && <Fact k="Group demand" v={`${req.totalQuantity} units · ${req.participantCount + 1} buyers`} />}
                   </dl>

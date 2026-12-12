@@ -22,6 +22,11 @@ const userSchema = new Schema({
   businessDescription: { type: String, trim: true, maxlength: 1000 },
   address: { type: String, trim: true },
   city: { type: String, trim: true },
+  // Which notification categories the user receives. Account and security notices are always sent.
+  notifyPrefs: {
+    requests: { type: Boolean, default: true }, offers: { type: Boolean, default: true },
+    orders: { type: Boolean, default: true }, messages: { type: Boolean, default: true },
+  },
 }, opts);
 
 const categorySchema = new Schema({
@@ -57,7 +62,11 @@ const requestSchema = new Schema({
   description: { type: String, required: true, trim: true, maxlength: 4000 },
   category: oid('Category'),
   quantity: { type: Number, required: true, min: 1 },
-  budget: { type: Number, min: 0 },
+  budget: { type: Number, min: 0 },            // maximum budget
+  minBudget: { type: Number, min: 0 },
+  brand: { type: String, trim: true, maxlength: 80 },
+  condition: { type: String, enum: ['any', 'new', 'used', 'refurbished'], default: 'any' },
+  specs: { type: String, trim: true, maxlength: 2000 },
   deliveryCity: { type: String, trim: true },
   image: String,
   status: { type: String, enum: REQUEST_STATUSES, default: 'open', index: true },

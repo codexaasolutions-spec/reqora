@@ -38,11 +38,17 @@ export async function sellerRatings(ids) {
 r.post('/', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
   required(req.body, ['title', 'description', 'quantity']);
   const doc = {
-    ...pick(req.body, ['title', 'description', 'deliveryCity']),
+    ...pick(req.body, ['title', 'description', 'deliveryCity', 'brand', 'specs']),
     quantity: num(req.body.quantity, 'Quantity', { min: 1, integer: true }),
     buyer: req.user._id, image: pickImage(req),
   };
-  if (req.body.budget) doc.budget = num(req.body.budget, 'Budget');
+  if (req.body.budget) doc.budget = num(req.body.budget, 'Maximum budget');
+  if (req.body.minBudget) doc.minBudget = num(req.body.minBudget, 'Minimum budget');
+  if (doc.minBudget && doc.budget && doc.minBudget > doc.budget) throw new ApiError(400, 'Minimum budget cannot be more than the maximum budget');
+  if (req.body.condition) {
+    if (!['any', 'new', 'used', 'refurbished'].includes(req.body.condition)) throw new ApiError(400, 'Invalid condition');
+    doc.condition = req.body.condition;
+  }
   if (req.body.category) {
     if (!(await Category.exists({ _id: req.body.category }))) throw new ApiError(400, 'Choose a valid category');
     doc.category = req.body.category;
@@ -141,9 +147,12 @@ r.get('/:id', wrap(async (req, res) => {
 r.patch('/:id', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
   const doc = await ownRequest(req);
   if (!SELLER_VISIBLE.includes(doc.status) || (await Offer.exists({ request: doc._id }))) throw new ApiError(409, 'Only requests without offers can be edited');
-  Object.assign(doc, pick(req.body, ['title', 'description', 'deliveryCity']));
+  Object.assign(doc, pick(req.body, ['title', 'description', 'deliveryCity', 'brand', 'specs']));
   if (req.body.quantity) doc.quantity = num(req.body.quantity, 'Quantity', { min: 1, integer: true });
-  if (req.body.budget !== undefined) doc.budget = req.body.budget === '' ? undefined : num(req.body.budget, 'Budget');
+  if (req.body.budget !== undefined) doc.budget = req.body.budget === '' ? undefined : num(req.body.budget, 'Maximum budget');
+  if (req.body.minBudget !== undefined) doc.minBudget = req.body.minBudget === '' ? undefined : num(req.body.minBudget, 'Minimum budget');
+  if (doc.minBudget && doc.budget && doc.minBudget > doc.budget) throw new ApiError(400, 'Minimum budget cannot be more than the maximum budget');
+  if (req.body.condition && ['any', 'new', 'used', 'refurbished'].includes(req.body.condition)) doc.condition = req.body.condition;
   const image = pickImage(req);
   if (image) doc.image = image;
   await doc.save();
