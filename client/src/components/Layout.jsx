@@ -1,0 +1,160 @@
+import { useState, useEffect, useRef } from 'react';
+import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import api from '../lib/api';
+import { Logo } from './Brand';
+import { ScrollToTop } from './Public';
+
+// Each role gets its own product identity and information architecture.
+const ROLES = {
+  buyer: {
+    name: 'Buyer Portal', accent: 'bg-cobalt', dot: 'bg-cobalt-300',
+    groups: [
+      ['Workspace', [['/buyer', 'Overview', LayoutDashboard, true]]],
+      ['Sourcing', [['/buyer/requests/new', 'Create request', FilePlus2, true], ['/buyer/requests', 'My requests', FileText]]],
+      ['Purchases', [['/buyer/orders', 'Orders & tracking', ShoppingBag]]],
+      ['Account', [['/buyer/notifications', 'Notifications', Bell], ['/buyer/profile', 'Profile & settings', User]]],
+    ],
+    cta: ['/buyer/requests/new', 'New request'],
+  },
+  seller: {
+    name: 'Seller Studio', accent: 'bg-brass', dot: 'bg-brass',
+    groups: [
+      ['Studio', [['/seller', 'Overview', LayoutDashboard, true]]],
+      ['Catalogue', [['/seller/products', 'Products & inventory', Package]]],
+      ['Demand', [['/seller/requests', 'Buyer requests', Inbox], ['/seller/offers', 'My offers', Tag], ['/seller/escalations', 'Supplier sourcing', Handshake]]],
+      ['Fulfilment', [['/seller/orders', 'Orders', ShoppingBag]]],
+      ['Account', [['/seller/notifications', 'Notifications', Bell], ['/seller/profile', 'Business profile', Store]]],
+    ],
+    cta: ['/seller/products', 'Manage catalogue'],
+  },
+  supplier: {
+    name: 'Supplier Hub', accent: 'bg-emerald-500', dot: 'bg-emerald-400',
+    groups: [
+      ['Hub', [['/supplier', 'Overview', LayoutDashboard, true]]],
+      ['Sourcing', [['/supplier/requests', 'Opportunities', Inbox], ['/supplier/offers', 'My offers', Tag, true, ''], ['/supplier/offers?tab=accepted', 'Accepted work', CheckCircle2, true, 'tab=accepted']]],
+      ['Account', [['/supplier/notifications', 'Notifications', Bell], ['/supplier/profile', 'Profile & settings', Store]]],
+    ],
+    cta: ['/supplier/requests', 'Find opportunities'],
+  },
+  admin: {
+    name: 'Admin Console', accent: 'bg-cobalt', dot: 'bg-rose-400',
+    groups: [
+      ['Command', [['/admin', 'Overview', LayoutDashboard, true]]],
+      ['People', [['/admin/users', 'All users', Users, true, ''], ['/admin/users?role=buyer', 'Buyers', UserRound, true, 'role=buyer'], ['/admin/users?role=seller', 'Sellers', Building2, true, 'role=seller'], ['/admin/users?role=supplier', 'Suppliers', Factory, true, 'role=supplier']]],
+      ['Marketplace', [['/admin/products', 'Products', Package], ['/admin/categories', 'Categories', Layers], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes]]],
+      ['System', [['/admin/notifications', 'Notifications', Bell], ['/admin/settings', 'Platform settings', Settings]]],
+    ],
+  },
+};
+
+function isActive(loc, to, end, query) {
+  const [path] = to.split('?');
+  if (query !== undefined) return loc.pathname === path && loc.search.replace(/^\?/, '') === query;
+  return end ? loc.pathname === path : loc.pathname === path || loc.pathname.startsWith(path + '/');
+}
+
+export default function Layout() {
+  const { user, logout } = useAuth();
+  const nav = useNavigate(); const loc = useLocation();
+  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const menuRef = useRef(null);
+  const R = ROLES[user.role];
+
+  useEffect(() => {
+    const load = () => api.get('/notifications').then((r) => setUnread(r.data.unread)).catch(() => {});
+    load(); const t = setInterval(load, 30000); return () => clearInterval(t);
+  }, [loc.pathname]);
+  useEffect(() => { setOpen(false); setMenu(false); }, [loc.pathname, loc.search]);
+  useEffect(() => {
+    const h = (e) => { if (menuRef.current && !menuRef.current.contains(e.target)) setMenu(false); };
+    document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h);
+  }, []);
+
+  const all = R.groups.flatMap(([, items]) => items);
+  const current = all.filter(([to, , , end, q]) => isActive(loc, to, end, q)).sort((a, b) => b[0].length - a[0].length)[0]
+    || all.filter(([to]) => loc.pathname.startsWith(to.split('?')[0])).sort((a, b) => b[0].length - a[0].length)[0];
+  const signOut = () => { logout(); nav('/'); };
+  const initials = (user.businessName || user.name).split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
+
+  const sidebar = (
+    <div className="flex h-full flex-col border-r border-line bg-midnight-800">
+      <div className="flex h-16 items-center border-b border-line px-5"><Link to="/"><Logo sub={R.name} /></Link></div>
+      <nav className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Dashboard">
+        {R.groups.map(([g, items]) => (
+          <div key={g}>
+            <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-[.06em] text-ink-faint">{g}</p>
+            <div className="space-y-px">
+              {items.map(([to, text, Icon]) => {
+                const on = current?.[0] === to;
+                return (
+                  <Link key={to} to={to} aria-current={on ? 'page' : undefined}
+                    className={`group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${on ? 'bg-cobalt-50 text-heading ring-1 ring-inset ring-cobalt/20' : 'text-slate hover:bg-surface hover:text-heading'}`}>
+                    <Icon size={16} className={on ? 'text-cobalt-300' : 'text-ink-faint group-hover:text-slate'} /><span className="flex-1">{text}</span>
+                    {text === 'Notifications' && unread > 0 && <span className="tnum rounded-md bg-cobalt px-1.5 py-px text-[11px] font-medium text-white">{unread}</span>}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+      {R.cta && <div className="px-3 pb-3"><Link to={R.cta[0]} className="btn-primary w-full">{R.cta[1]}</Link></div>}
+      <div className="flex items-center gap-3 border-t border-line px-4 py-3.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-heading">{initials}</span>
+        <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-heading">{user.businessName || user.name}</p><p className="truncate text-[11.5px] text-ink-faint">{user.email}</p></div>
+        <button onClick={signOut} className="grid h-8 w-8 place-items-center rounded-md text-ink-faint hover:bg-surface-2 hover:text-heading" aria-label="Log out" title="Log out"><LogOut size={16} /></button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="workspace-shell min-h-screen bg-ivory lg:pl-[232px]">
+      <ScrollToTop />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] lg:block">{sidebar}</aside>
+      {open && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="absolute inset-0 bg-black/60 animate-fade" onClick={() => setOpen(false)} />
+          <div className="drawer-left absolute inset-y-0 left-0 w-[272px] max-w-[86%]">
+            {sidebar}
+            <button onClick={() => setOpen(false)} className="absolute right-3 top-3.5 grid h-9 w-9 place-items-center rounded-md border border-line bg-surface text-heading" aria-label="Close menu"><X size={17} /></button>
+          </div>
+        </div>
+      )}
+
+      <header className="workspace-header sticky top-0 z-30 border-b border-line bg-ivory">
+        <div className="flex h-16 items-center gap-3 px-4 sm:px-8">
+          <button className="grid h-10 w-10 place-items-center rounded-lg border border-line lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={19} /></button>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm"><span className="text-ink-faint">{R.name}</span><span className="mx-2 text-line-strong">/</span><span className="font-medium text-heading">{current?.[1] || 'Workspace'}</span></p>
+          </div>
+          {user.status === 'pending' && <span className="hidden rounded-md bg-brass-light px-2.5 py-1 text-xs font-medium text-brass-dark sm:inline">Pending verification</span>}
+          {user.role !== 'admin' && <Link to="/products" className="btn-ghost hidden md:inline-flex"><Search size={15} /> Marketplace</Link>}
+          <Link to={`/${user.role}/notifications`} className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
+            <Bell size={17} />{unread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{unread}</span>}
+          </Link>
+          <div className="relative" ref={menuRef}>
+            <button onClick={() => setMenu(!menu)} className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 transition-colors hover:bg-surface" aria-haspopup="menu" aria-expanded={menu}>
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-heading">{initials}</span>
+              <span className="hidden text-left sm:block"><span className="block max-w-[140px] truncate text-[13px] font-medium leading-tight text-heading">{user.name.split(' ')[0]}</span><span className="block text-[11px] capitalize leading-tight text-ink-faint">{user.role}</span></span>
+              <ChevronDown size={14} className={`text-slate transition ${menu ? 'rotate-180' : ''}`} />
+            </button>
+            {menu && (
+              <div className="absolute right-0 top-[calc(100%+8px)] w-60 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-deep animate-sheet" role="menu">
+                <div className="border-b border-line px-3 pb-3 pt-2"><p className="truncate text-sm font-medium text-heading">{user.name}</p><p className="truncate text-xs text-ink-faint">{user.email}</p></div>
+                <Link to={`/${user.role}/profile`} role="menuitem" className={`mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 ${user.role === 'admin' ? 'hidden' : ''}`}><User size={15} /> Profile &amp; settings</Link>
+                {user.role === 'admin' && <Link to="/admin/settings" role="menuitem" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><Settings size={15} /> Platform settings</Link>}
+                <Link to="/" role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><ExternalLink size={15} /> Public website</Link>
+                <button onClick={signOut} role="menuitem" className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50"><LogOut size={15} /> Log out</button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+      <main id="main-content" className="mx-auto max-w-[1240px] px-4 py-8 sm:px-8 sm:py-12"><Outlet /></main>
+    </div>
+  );
+}

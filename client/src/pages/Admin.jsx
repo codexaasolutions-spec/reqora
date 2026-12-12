@@ -1,0 +1,181 @@
+import { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Plus, Pencil, Trash2, Power, ShieldCheck, Ban, RotateCcw } from 'lucide-react';
+import api, { errMsg, money, dateFmt, img } from '../lib/api';
+import useFetch from '../lib/useFetch';
+import { useToast } from '../context/ToastContext';
+import { PageHeader, State, Empty, Badge, Table, Pager, Field, Modal, Confirm, Tabs, Section } from '../components/ui';
+import { Glyph } from '../components/Brand';
+
+const SearchBox = ({ value, onChange, placeholder = 'Search' }) => (
+  <div className="relative min-w-[220px] flex-1 sm:max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" />
+    <input className="input py-2 pl-9" placeholder={placeholder} aria-label={placeholder} value={value} onChange={(e) => onChange(e.target.value)} /></div>
+);
+const Toolbar = ({ children }) => <div className="mb-5 flex flex-wrap items-center gap-3">{children}</div>;
+const Avatar = ({ name, role }) => {
+  const c = { buyer: 'bg-cobalt', seller: 'bg-brass', supplier: 'bg-emerald-600', admin: 'bg-surface-3' }[role] || 'bg-slate';
+  return <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[11px] font-semibold text-white ${c}`}>{name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>;
+};
+
+const ROLE_COPY = { '': ['All users', 'Buyers, sellers and suppliers. Suspended users cannot log in.'], buyer: ['Buyers', 'People posting requests and placing orders.'], seller: ['Sellers', 'Businesses listing products and answering demand.'], supplier: ['Suppliers', 'Sourcing partners who fulfil escalated requests.'] };
+
+export function AdminUsers() {
+  const toast = useToast(); const [sp, setSp] = useSearchParams();
+  const role = sp.get('role') || ''; const status = sp.get('status') || '';
+  const [q, setQ] = useState(''); const [page, setPage] = useState(1);
+  useEffect(() => setPage(1), [role, status]);
+  const d = useFetch('/admin/users', { q: q || undefined, role: role || undefined, status: status || undefined, page });
+  const setParam = (k, v) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); setSp(n); };
+  const set = async (u, s) => { try { await api.patch(`/admin/users/${u._id}/status`, { status: s }); toast(`${u.name} is now ${s}`); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const [title, sub] = ROLE_COPY[role] || ROLE_COPY[''];
+  return (
+    <>
+      <PageHeader eyebrow="People" title={title} subtitle={sub} />
+      <Toolbar>
+        <Tabs value={status} onChange={(v) => setParam('status', v)} items={[['', 'Any status'], ['active', 'Active'], ['pending', 'Pending'], ['suspended', 'Suspended']]} />
+        <SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search name, email, business" />
+        {!role && <select className="input w-auto py-2" aria-label="Role" value={role} onChange={(e) => setParam('role', e.target.value)}><option value="">All roles</option>{['buyer', 'seller', 'supplier', 'admin'].map((r) => <option key={r} value={r}>{r}</option>)}</select>}
+      </Toolbar>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No users found" hint="Try a different search or filter." />}>
+        <Table head={['User', 'Role', 'Business', 'Status', 'Joined', '']}>
+          {d.data?.items.map((u) => (
+            <tr key={u._id}>
+              <td className="td"><div className="flex items-center gap-3"><Avatar name={u.name} role={u.role} /><div className="min-w-0"><p className="truncate font-semibold text-heading">{u.name}</p><p className="truncate text-xs text-ink-faint">{u.email}</p></div></div></td>
+              <td className="td"><span className="rounded-md bg-ivory-200 px-2 py-1 tnum text-[10.5px] uppercase tracking-[.1em] text-slate">{u.role}</span></td>
+              <td className="td text-slate">{u.businessName || '—'}</td><td className="td"><Badge status={u.status} /></td><td className="td tnum text-xs text-slate">{dateFmt(u.createdAt)}</td>
+              <td className="td">{u.role !== 'admin' && <div className="flex justify-end gap-1.5">
+                {u.status === 'pending' && <button className="btn-primary btn-sm" onClick={() => set(u, 'active')}><ShieldCheck size={13} /> Verify</button>}
+                {u.status !== 'suspended' ? <button className="btn-danger btn-sm" onClick={() => set(u, 'suspended')}><Ban size={13} /> Suspend</button> : <button className="btn-secondary btn-sm" onClick={() => set(u, 'active')}><RotateCcw size={13} /> Reactivate</button>}</div>}</td></tr>))}
+        </Table>
+        <Pager page={page} pages={d.data?.pages} onChange={setPage} />
+      </State>
+    </>
+  );
+}
+
+export function AdminProducts() {
+  const toast = useToast();
+  const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
+  const d = useFetch('/admin/products', { q: q || undefined, status: status || undefined, page });
+  const set = async (p, s) => { try { await api.patch(`/admin/products/${p._id}/status`, { status: s }); toast(`Product ${s}`); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  return (
+    <>
+      <PageHeader eyebrow="Marketplace" title="Product management" subtitle="Review listings and suspend any that break marketplace rules." />
+      <Toolbar><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[['', 'All'], ['active', 'Active'], ['suspended', 'Suspended'], ['archived', 'Archived']]} /><SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search products" /></Toolbar>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No products found" />}>
+        <Table head={['Product', 'Seller', 'Category', 'Price', 'Stock', 'Status', '']}>
+          {d.data?.items.map((p) => (
+            <tr key={p._id}>
+              <td className="td"><div className="flex items-center gap-3"><span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-ivory-200 ring-1 ring-white/5">{p.image ? <img src={img(p.image)} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-ink-faint"><Glyph name="deliver" size={16} /></span>}</span>
+                <Link to={`/products/${p._id}`} className="max-w-[240px] truncate font-semibold text-heading hover:text-cobalt-700">{p.name}</Link></div></td>
+              <td className="td text-slate">{p.seller?.businessName || p.seller?.name}</td><td className="td text-slate">{p.category?.name}</td><td className="td font-serif text-lg text-heading">{money(p.price)}</td><td className="td">{p.stock}</td><td className="td"><Badge status={p.status} /></td>
+              <td className="td"><div className="flex justify-end">{p.status === 'active' && <button className="btn-danger btn-sm" onClick={() => set(p, 'suspended')}><Ban size={13} /> Suspend</button>}{p.status === 'suspended' && <button className="btn-secondary btn-sm" onClick={() => set(p, 'active')}><RotateCcw size={13} /> Reinstate</button>}</div></td></tr>))}
+        </Table>
+        <Pager page={page} pages={d.data?.pages} onChange={setPage} />
+      </State>
+    </>
+  );
+}
+
+export function AdminCategories() {
+  const toast = useToast();
+  const d = useFetch('/admin/categories');
+  const [name, setName] = useState(''); const [edit, setEdit] = useState(null); const [del, setDel] = useState(null);
+  const add = async (e) => { e.preventDefault(); try { await api.post('/admin/categories', { name }); setName(''); toast('Category added'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const save = async () => { try { await api.patch(`/admin/categories/${edit._id}`, { name: edit.name }); setEdit(null); toast('Category renamed'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const toggle = async (c) => { try { await api.patch(`/admin/categories/${c._id}`, { active: !c.active }); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const remove = async () => { try { await api.delete(`/admin/categories/${del._id}`); toast('Category deleted'); } catch (x) { toast(errMsg(x), 'error'); } setDel(null); d.reload(); };
+  return (
+    <>
+      <PageHeader eyebrow="Marketplace" title="Categories" subtitle="The taxonomy buyers browse and sellers list under." />
+      <form onSubmit={add} className="mb-6 flex max-w-xl gap-2 rounded-2xl border border-line bg-surface p-2 "><input className="input border-transparent bg-transparent hover:border-transparent" required placeholder="New category name" aria-label="New category name" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn-primary"><Plus size={15} /> Add</button></form>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No categories" hint="Add one above." />}>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {d.data?.items.map((c, i) => (
+            <div key={c._id} className={`rounded-xl border bg-surface p-5  transition ${c.active ? 'border-line' : 'border-dashed border-line-strong opacity-70'}`}>
+              <div className="flex items-start justify-between"><span className="tnum text-[11px] text-ink-faint">{String(i + 1).padStart(2, '0')}</span><Badge status={c.active ? 'active' : 'archived'}>{c.active ? 'Active' : 'Inactive'}</Badge></div>
+              <p className="mt-4 font-serif text-[28px] leading-tight text-heading">{c.name}</p>
+              <div className="mt-5 flex gap-1.5 border-t border-line pt-4">
+                <button className="btn-secondary btn-sm" onClick={() => setEdit({ ...c })}><Pencil size={13} /> Rename</button>
+                <button className="btn-secondary btn-sm" onClick={() => toggle(c)}><Power size={13} /> {c.active ? 'Deactivate' : 'Activate'}</button>
+                <button className="btn-danger btn-sm ml-auto" onClick={() => setDel(c)} aria-label={`Delete ${c.name}`}><Trash2 size={13} /></button>
+              </div>
+            </div>))}
+        </div>
+      </State>
+      {edit && <Modal title="Rename category" onClose={() => setEdit(null)}><Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field><div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" onClick={save}>Save</button></div></Modal>}
+      {del && <Confirm danger title="Delete category" message={`Delete "${del.name}"? Categories in use cannot be deleted; deactivate them instead.`} confirmLabel="Delete" onClose={() => setDel(null)} onConfirm={remove} />}
+    </>
+  );
+}
+
+const REQ_STATUSES = [['', 'All'], ['open', 'Open'], ['offers_received', 'Offers'], ['supplier_sourcing', 'Sourcing'], ['supplier_offers_received', 'Supplier offers'], ['ordered', 'Ordered'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+
+export function AdminRequests() {
+  const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
+  const d = useFetch('/admin/requests', { q: q || undefined, status: status || undefined, page });
+  return (
+    <>
+      <PageHeader eyebrow="Marketplace" title="Buyer requests" subtitle="Every request on the platform, with its live workflow status." />
+      <Toolbar><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={REQ_STATUSES} /><SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search requests" /></Toolbar>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No requests found" />}>
+        <Table head={['Request', 'Buyer', 'Qty', 'Budget', 'Status', 'Posted']}>
+          {d.data?.items.map((r) => (
+            <tr key={r._id}><td className="td max-w-[300px]"><Link className="block truncate font-semibold text-heading hover:text-cobalt-700" to={`/admin/requests/${r._id}`}>{r.title}</Link></td><td className="td text-slate">{r.buyer?.name}</td><td className="td">{r.quantity}</td><td className="td">{r.budget ? money(r.budget) : '—'}</td><td className="td"><Badge status={r.status} /></td><td className="td tnum text-xs text-slate">{dateFmt(r.createdAt)}</td></tr>))}
+        </Table>
+        <Pager page={page} pages={d.data?.pages} onChange={setPage} />
+      </State>
+    </>
+  );
+}
+
+export function AdminOffers() {
+  const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
+  const d = useFetch('/admin/offers', { status: status || undefined, page });
+  return (
+    <>
+      <PageHeader eyebrow="Marketplace" title="Offers" subtitle="Monitor seller offers across the marketplace." />
+      <Toolbar><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[['', 'All'], ['pending', 'Pending'], ['accepted', 'Accepted'], ['rejected', 'Declined'], ['withdrawn', 'Withdrawn']]} /></Toolbar>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No offers found" />}>
+        <Table head={['Request', 'Seller', 'Unit price', 'Qty', 'Total', 'Delivery', 'Status', 'Date']}>
+          {d.data?.items.map((o) => (
+            <tr key={o._id}><td className="td max-w-[240px]"><p className="truncate font-semibold text-heading">{o.request?.title}</p></td><td className="td text-slate">{o.seller?.businessName || o.seller?.name}</td><td className="td">{money(o.price)}</td><td className="td">{o.quantity}</td><td className="td font-serif text-lg text-heading">{money(o.price * o.quantity)}</td><td className="td">{o.deliveryDays} days</td><td className="td"><Badge status={o.status} /></td><td className="td tnum text-xs text-slate">{dateFmt(o.createdAt)}</td></tr>))}
+        </Table>
+        <Pager page={page} pages={d.data?.pages} onChange={setPage} />
+      </State>
+    </>
+  );
+}
+
+export function AdminSettings() {
+  const toast = useToast();
+  const d = useFetch('/admin/settings'); const [f, setF] = useState(null);
+  useEffect(() => { if (d.data) setF(d.data.settings); }, [d.data]);
+  const save = async (e) => { e.preventDefault(); try { await api.put('/admin/settings', { ...f, commissionRate: Number(f.commissionRate) }); toast('Settings saved'); } catch (x) { toast(errMsg(x), 'error'); } };
+  return (
+    <>
+      <PageHeader eyebrow="System" title="Platform settings" subtitle="Identity, commercial terms and onboarding rules for the whole marketplace." />
+      <State f={d}>{f && (
+        <form onSubmit={save} className="max-w-3xl space-y-6">
+          <Section title="Identity">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Platform name"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
+              <Field label="Support email"><input className="input" type="email" value={f.supportEmail} onChange={(e) => setF({ ...f, supportEmail: e.target.value })} /></Field>
+            </div>
+          </Section>
+          <Section title="Commercial">
+            <Field label="Commission rate (%)" hint="Informational. Commission is not charged automatically."><input className="input max-w-[200px]" type="number" min="0" max="100" value={f.commissionRate} onChange={(e) => setF({ ...f, commissionRate: e.target.value })} /></Field>
+          </Section>
+          <Section title="Onboarding">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span><span className="block text-sm font-semibold text-heading">Require admin verification for new sellers and suppliers</span><span className="mt-1 block text-xs text-slate">New business accounts are marked pending until you verify them on the Users page.</span></span>
+              <span className="relative mt-1 inline-flex shrink-0"><input type="checkbox" className="peer sr-only" checked={!!f.requireVerification} onChange={(e) => setF({ ...f, requireVerification: e.target.checked })} />
+                <span className="h-6 w-11 rounded-full bg-line-strong transition peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition peer-checked:translate-x-5" /></span>
+            </label>
+          </Section>
+          <div className="flex justify-end"><button className="btn-primary px-6">Save settings</button></div>
+        </form>)}
+      </State>
+    </>
+  );
+}

@@ -1,0 +1,119 @@
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
+import { Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { errMsg, FILE_URL } from '../lib/api';
+import { Field } from '../components/ui';
+
+const Shell = ({ title, sub, children, aside, pic = 'work-desk' }) => (
+  <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1fr_1fr] lg:px-8">
+    <div className="flex items-center justify-center lg:order-2">
+      <div className="w-full max-w-md">
+        <h1 className="text-[30px] leading-tight">{title}</h1>
+        <p className="mb-8 mt-2 text-slate">{sub}</p>
+        {children}
+      </div>
+    </div>
+    <aside className="relative hidden overflow-hidden rounded-2xl border border-line bg-surface-2 lg:block">
+      <img src={`${FILE_URL}/uploads/demo/${pic}.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <div className="absolute inset-x-0 bottom-0 bg-ivory/95 p-8">{aside}</div>
+    </aside>
+  </div>
+);
+
+const Password = ({ value, onChange, autoComplete }) => {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input className="input pr-11" type={show ? 'text' : 'password'} required autoComplete={autoComplete} value={value} onChange={onChange} />
+      <button type="button" onClick={() => setShow(!show)} className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-md text-slate hover:bg-surface-2 hover:text-heading" aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+    </div>
+  );
+};
+const ErrorLine = ({ err }) => err ? <p className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm text-rose-700" role="alert"><AlertCircle size={15} />{err}</p> : null;
+
+export function Login() {
+  const { login } = useAuth(); const nav = useNavigate(); const loc = useLocation();
+  const [f, setF] = useState({ email: '', password: '' }); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const submit = async (e) => {
+    e.preventDefault(); setErr(''); setBusy(true);
+    try {
+      const u = await login(f.email, f.password);
+      const from = loc.state?.from; nav(from && from.startsWith(`/${u.role}`) ? from : `/${u.role}`);
+    } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+  };
+  return (
+    <Shell title="Sign in" sub="Sign in to your REQORA workspace."
+      aside={<>
+        <p className="text-lg font-medium text-heading">Every request, offer and order in one workspace.</p>
+        <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm text-slate">
+          {['Buyer portal', 'Seller studio', 'Supplier hub', 'Admin console'].map((t) => <li key={t} className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-cobalt" />{t}</li>)}
+        </ul>
+      </>}>
+      <form onSubmit={submit} className="space-y-5">
+        <Field label="Email address"><input className="input" type="email" required autoComplete="email" placeholder="you@company.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
+        <Field label="Password"><Password autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
+        <ErrorLine err={err} />
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Signing in...' : <>Sign in <ArrowRight size={16} /></>}</button>
+      </form>
+      <p className="mt-8 border-t border-line pt-6 text-center text-sm text-slate">New to REQORA? <Link to="/register" className="link">Create an account</Link></p>
+    </Shell>
+  );
+}
+
+const ROLES = [['buyer', 'request', 'Buyer', 'Request & compare'], ['seller', 'offers', 'Seller', 'List & respond'], ['supplier', 'source', 'Supplier', 'Source & fulfil']];
+
+export function Register() {
+  const { register } = useAuth(); const nav = useNavigate(); const [sp] = useSearchParams();
+  const initial = ['buyer', 'seller', 'supplier'].includes(sp.get('role')) ? sp.get('role') : 'buyer';
+  const [f, setF] = useState({ role: initial, name: '', email: '', phone: '', password: '', businessName: '', businessDescription: '', city: '' });
+  const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const biz = f.role !== 'buyer';
+  const submit = async (e) => {
+    e.preventDefault(); setErr('');
+    if (f.password.length < 8) return setErr('Password must be at least 8 characters');
+    setBusy(true);
+    try { const u = await register(f); nav(`/${u.role}`); } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
+  };
+  const strength = Math.min(4, [f.password.length >= 8, /[A-Z]/.test(f.password), /\d/.test(f.password), /[^A-Za-z0-9]/.test(f.password)].filter(Boolean).length);
+  return (
+    <Shell title="Create your account" sub="Choose how you want to use REQORA. You can always create another account later."
+      pic="lounge-chair" aside={<>
+        <p className="text-lg font-medium text-heading">Buyers post what they need. Sellers compete to supply it.</p>
+        <p className="mt-2 text-sm text-slate">And when nobody stocks it, suppliers source it for you.</p>
+      </>}>
+      <div className="mb-6 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Account type">
+        {ROLES.map(([r, , t, s]) => (
+          <button type="button" key={r} role="radio" aria-checked={f.role === r} onClick={() => setF({ ...f, role: r })}
+            className={`rounded-lg border p-3 text-left transition-colors ${f.role === r ? 'border-cobalt bg-cobalt-50' : 'border-line bg-surface hover:border-line-strong'}`}>
+            <span className="flex items-center justify-between"><span className="text-sm font-medium text-heading">{t}</span><span className={`h-3.5 w-3.5 rounded-full border ${f.role === r ? 'border-[4px] border-cobalt' : 'border-line-strong'}`} /></span>
+            <span className="mt-1 block text-[11.5px] text-ink-faint">{s}</span>
+          </button>))}
+      </div>
+      <form onSubmit={submit} className="space-y-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Full name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
+          <Field label="Phone"><input className="input" value={f.phone} onChange={set('phone')} /></Field>
+        </div>
+        <Field label="Email address"><input className="input" type="email" required autoComplete="email" value={f.email} onChange={set('email')} /></Field>
+        <Field label="Password">
+          <Password autoComplete="new-password" value={f.password} onChange={set('password')} />
+          <span className="mt-2 flex gap-1" aria-hidden="true">{[0, 1, 2, 3].map((i) => <span key={i} className={`h-1 flex-1 rounded-full transition ${i < strength ? (strength >= 3 ? 'bg-emerald-500' : 'bg-brass') : 'bg-line'}`} />)}</span>
+          <span className="mt-1.5 block text-xs text-ink-faint">At least 8 characters</span>
+        </Field>
+        {biz && <div className="space-y-4 rounded-lg border border-line bg-surface p-4">
+          <p className="text-sm font-medium text-heading">Business details</p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Business name"><input className="input" required value={f.businessName} onChange={set('businessName')} /></Field>
+            <Field label="City"><input className="input" value={f.city} onChange={set('city')} /></Field>
+          </div>
+          <Field label="Business description"><textarea className="input" rows={2} value={f.businessDescription} onChange={set('businessDescription')} /></Field>
+        </div>}
+        <ErrorLine err={err} />
+        <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Creating account...' : <>Create {f.role} account <ArrowRight size={16} /></>}</button>
+      </form>
+      <p className="mt-8 border-t border-line pt-6 text-center text-sm text-slate">Already registered? <Link to="/login" className="link">Sign in</Link></p>
+    </Shell>
+  );
+}

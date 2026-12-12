@@ -1,0 +1,142 @@
+import { useState, useEffect } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Plus, ImagePlus, X, MapPin, ArrowUpRight, Search } from 'lucide-react';
+import api, { errMsg, money, dateFmt } from '../lib/api';
+import useFetch from '../lib/useFetch';
+import { useToast } from '../context/ToastContext';
+import { PageHeader, State, Empty, Badge, Field, Pager, Tabs } from '../components/ui';
+import { Glyph } from '../components/Brand';
+
+const REQ_TABS = [['', 'All'], ['open', 'Open'], ['offers_received', 'Offers received'], ['supplier_sourcing', 'Sourcing'], ['supplier_offers_received', 'Supplier offers'], ['ordered', 'Ordered'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+
+export function MyRequests() {
+  const [sp, setSp] = useSearchParams();
+  const status = sp.get('status') || ''; const [page, setPage] = useState(1);
+  const d = useFetch('/requests/mine', { status: status || undefined, page });
+  const setStatus = (v) => { setSp(v ? { status: v } : {}); setPage(1); };
+  return (
+    <>
+      <PageHeader eyebrow="Sourcing" title="My requests" subtitle="Everything you have asked the market for, and where each request stands."
+        action={<Link to="/buyer/requests/new" className="btn-primary"><Plus size={16} /> New request</Link>} />
+      <div className="mb-5"><Tabs value={status} onChange={setStatus} items={REQ_TABS} /></div>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title={status ? 'No requests with this status' : 'No requests yet'} hint="Describe what you need and sellers will send offers." action={<Link to="/buyer/requests/new" className="btn-primary">Create a request</Link>} />}>
+        <div className="grid gap-3">
+          {d.data?.items.map((r) => (
+            <Link key={r._id} to={`/buyer/requests/${r._id}`} className="group grid items-center gap-4 rounded-xl border border-line bg-surface p-5  transition  hover:border-cobalt/25  sm:grid-cols-[1fr_auto_auto_auto]">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2"><Badge status={r.status} /><span className="tnum text-[11px] text-ink-faint">{dateFmt(r.createdAt)}</span></div>
+                <p className="mt-2 truncate text-[15px] font-semibold text-heading group-hover:text-cobalt-700">{r.title}</p>
+              </div>
+              <Metric k="Qty" v={r.quantity} />
+              <Metric k="Budget" v={r.budget ? money(r.budget) : 'Open'} />
+              <div className="flex items-center gap-3 sm:justify-end">
+                <span className={`flex min-w-[96px] items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${r.pendingOffers ? 'bg-cobalt text-white' : 'bg-ivory-200 text-slate'}`}><Glyph name="offers" size={15} />{r.pendingOffers || 0} {r.pendingOffers === 1 ? 'offer' : 'offers'}</span>
+                <ArrowUpRight size={16} className="hidden text-ink-faint transition group-hover:text-cobalt sm:block" />
+              </div>
+            </Link>))}
+        </div>
+        <Pager page={page} pages={d.data?.pages} onChange={setPage} />
+      </State>
+    </>
+  );
+}
+const Metric = ({ k, v }) => <div className="sm:min-w-[110px] sm:text-right"><p className="tnum text-[10px] uppercase tracking-[.06em] text-ink-faint">{k}</p><p className="mt-0.5 text-sm font-semibold text-heading">{v}</p></div>;
+
+export function CreateRequest() {
+  const nav = useNavigate(); const toast = useToast(); const [sp] = useSearchParams();
+  const cats = useFetch('/categories');
+  const [f, setF] = useState({ title: sp.get('title') || '', description: '', category: '', quantity: 1, budget: '', deliveryCity: '' });
+  const [file, setFile] = useState(null); const [preview, setPreview] = useState(''); const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => { if (!file) { setPreview(''); return undefined; } const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
+  const pick = (e) => {
+    const x = e.target.files[0]; if (!x) return setFile(null);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(x.type) || x.size > 3 * 1024 * 1024) { toast('Use a JPG, PNG or WebP image up to 3 MB', 'error'); e.target.value = ''; return; }
+    setFile(x);
+  };
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file);
+      const { data } = await api.post('/requests', fd); toast('Request posted. Sellers will be notified.'); nav(`/buyer/requests/${data.request._id}`);
+    } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
+  };
+  const catName = cats.data?.items.find((c) => c._id === f.category)?.name;
+  const filled = [f.title, f.description, f.quantity, f.budget, f.deliveryCity, f.category].filter(Boolean).length;
+
+  return (
+    <>
+      <PageHeader eyebrow="Sourcing" title="Request a quotation" subtitle="Tell sellers what you need. The more detail you give, the sharper the offers." />
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <form onSubmit={submit} className="rfq-form panel space-y-8 p-6 sm:p-8">
+          <Step n="01" t="What do you need?">
+            <Field label="Request title"><input className="input text-base" required maxLength={160} placeholder="e.g. Dell laptop, i5, 16GB RAM" value={f.title} onChange={set('title')} /></Field>
+            <Field label="Product specifications" hint="Include brand or model, materials, dimensions, condition and warranty requirements."><textarea className="input" rows={5} required value={f.description} onChange={set('description')} /></Field>
+            <div role="group" aria-label="Category"><span className="label">Category</span>
+              <div className="flex flex-wrap gap-2">
+                {[{ _id: '', name: 'Not sure' }, ...(cats.data?.items || [])].map((c) => (
+                  <button type="button" key={c._id} onClick={() => setF({ ...f, category: c._id })} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line bg-pearl text-slate hover:border-line-strong'}`}>{c.name}</button>))}
+              </div>
+            </div>
+          </Step>
+          <Step n="02" t="Quantity, budget & delivery">
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Quantity"><input className="input" type="number" min="1" required value={f.quantity} onChange={set('quantity')} /></Field>
+              <Field label="Total budget (Rs)" hint="Optional"><input className="input" type="number" min="0" value={f.budget} onChange={set('budget')} /></Field>
+              <Field label="Delivery city"><input className="input" value={f.deliveryCity} onChange={set('deliveryCity')} /></Field>
+            </div>
+          </Step>
+          <Step n="03" t="Reference image" sub="Optional · JPG, PNG or WebP up to 3 MB">
+            {preview ? (
+              <div className="relative h-48 w-full overflow-hidden rounded-2xl border border-line bg-ivory-200">
+                <img src={preview} alt="Reference preview" className="h-full w-full object-contain" />
+                <button type="button" onClick={() => setFile(null)} className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-surface shadow-lift" aria-label="Remove image"><X size={15} /></button>
+              </div>
+            ) : (
+              <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-line-strong bg-pearl px-6 py-10 text-center transition hover:border-cobalt hover:bg-cobalt-50/40">
+                <span className="grid h-12 w-12 place-items-center rounded-2xl bg-surface text-cobalt "><ImagePlus size={20} /></span>
+                <span className="text-sm font-semibold text-heading">Click to upload a reference photo</span><span className="text-xs text-ink-faint">Helps sellers match exactly what you want</span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} />
+              </label>)}
+          </Step>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-6">
+            <p className="text-xs text-ink-faint">Sellers in matching categories are notified immediately.</p>
+            <button className="btn-primary px-6 py-3" disabled={busy}>{busy ? 'Posting...' : 'Post request'}</button>
+          </div>
+        </form>
+
+        <aside className="rfq-preview lg:sticky lg:top-24 lg:self-start">
+          <p className="mb-3 tnum text-[10.5px] uppercase tracking-[.16em] text-ink-faint">Live preview · what sellers see</p>
+          <div className="overflow-hidden rounded-xl border border-line bg-surface">
+            <div className="relative h-40 bg-midnight">
+              {preview ? <img src={preview} alt="" className="h-full w-full object-cover opacity-90" /> : <div className="hairline-grid-dark grid h-full place-items-center text-cobalt-300"><Glyph name="request" size={40} /></div>}
+              <span className="absolute left-4 top-4"><Badge status="open" /></span>
+            </div>
+            <div className="p-5">
+              <p className="tnum text-[10px] uppercase tracking-[.06em] text-cobalt">{catName || 'Uncategorised'}</p>
+              <p className="mt-1.5 font-serif text-2xl leading-tight text-heading">{f.title || 'Your request title'}</p>
+              <p className="mt-2 line-clamp-3 text-sm text-slate">{f.description || 'Your description and specifications will appear here.'}</p>
+              <div className="mt-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-pearl text-center">
+                <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">Qty</p><p className="mt-0.5 text-sm font-semibold">{f.quantity || '—'}</p></div>
+                <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">Budget</p><p className="mt-0.5 truncate text-sm font-semibold">{f.budget ? money(f.budget) : 'Open'}</p></div>
+                <div className="p-3"><p className="tnum text-[9.5px] uppercase tracking-[.12em] text-ink-faint">City</p><p className="mt-0.5 flex items-center justify-center gap-1 truncate text-sm font-semibold"><MapPin size={11} />{f.deliveryCity || '—'}</p></div>
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 rounded-2xl border border-line bg-pearl p-4">
+            <div className="flex items-center justify-between text-xs"><span className="font-semibold text-heading">Request detail</span><span className="tnum text-ink-faint">{filled}/6</span></div>
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ivory-200"><div className="h-full rounded-full bg-cobalt transition-all duration-500" style={{ width: `${(filled / 6) * 100}%` }} /></div>
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-slate"><Search size={12} /> Detailed requests receive more accurate offers.</p>
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+const Step = ({ n, t, sub, children }) => (
+  <section className="grid gap-4 sm:grid-cols-[56px_1fr]">
+    <span className="tnum text-sm text-cobalt sm:pt-0.5">{n}</span>
+    <div className="space-y-4"><div><h2 className="font-display text-lg font-semibold text-heading">{t}</h2>{sub && <p className="text-xs text-ink-faint">{sub}</p>}</div>{children}</div>
+  </section>
+);

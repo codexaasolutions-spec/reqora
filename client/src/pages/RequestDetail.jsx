@@ -1,0 +1,250 @@
+import { useState } from 'react';
+import { Link, useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Clock, MapPin, Trophy, Zap, AlertTriangle, Store, Check } from 'lucide-react';
+import api, { errMsg, money, dateFmt, img } from '../lib/api';
+import useFetch from '../lib/useFetch';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { State, Badge, Modal, Confirm, Field, Timeline, Empty, Tabs, Fact, Section } from '../components/ui';
+import { Glyph } from '../components/Brand';
+
+function OfferForm({ request, initial, products, sourcing, onDone, endpoint, method = 'post', isSourcing }) {
+  const toast = useToast();
+  const [f, setF] = useState({ product: '', sourcingOffer: '', price: '', quantity: request.quantity, deliveryDays: '', description: '', ...initial });
+  const [busy, setBusy] = useState(false);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const submit = async (e) => {
+    e.preventDefault(); setBusy(true);
+    try {
+      const body = { ...f }; if (!body.product) delete body.product; if (!body.sourcingOffer) delete body.sourcingOffer;
+      await api[method](endpoint, body); toast(method === 'post' ? 'Offer submitted' : 'Offer updated'); onDone();
+    } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
+  };
+  const total = Number(f.price || 0) * Number(f.quantity || 0);
+  const over = request.budget && total > request.budget;
+  return (
+    <form onSubmit={submit} className="space-y-5">
+      {products && method === 'post' && <Field label="Product from your catalogue (optional)" hint="Linking a product checks and reserves stock when the buyer accepts."><select className="input" value={f.product} onChange={set('product')}><option value="">No catalogue product</option>{products.map((p) => <option key={p._id} value={p._id}>{p.name} - {p.stock} in stock</option>)}</select></Field>}
+      {sourcing?.length > 0 && method === 'post' && <Field label="Supplier offer you selected (optional)"><select className="input" value={f.sourcingOffer} onChange={set('sourcingOffer')}><option value="">None</option>{sourcing.map((s) => <option key={s._id} value={s._id}>{s.supplier?.businessName} - {money(s.price)}</option>)}</select></Field>}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label={isSourcing ? 'Unit cost (Rs)' : 'Unit price (Rs)'}><input className="input" type="number" min="0" step="any" required value={f.price} onChange={set('price')} /></Field>
+        <Field label="Quantity"><input className="input" type="number" min="1" required value={f.quantity} onChange={set('quantity')} /></Field>
+        <Field label={isSourcing ? 'Lead time (days)' : 'Delivery (days)'}><input className="input" type="number" min="0" required value={f.deliveryDays} onChange={set('deliveryDays')} /></Field>
+      </div>
+      <Field label={isSourcing ? 'Sourcing details and terms' : 'Offer description'}><textarea className="input" rows={3} value={f.description} onChange={set('description')} placeholder={isSourcing ? 'Origin, warranty, shipping route...' : 'Condition, warranty, what is included...'} /></Field>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-pearl px-4 py-3">
+        <div><p className="tnum text-[10px] uppercase tracking-[.06em] text-ink-faint">{isSourcing ? 'Quote total' : 'Offer total'}</p><p className="font-serif text-2xl leading-none text-heading">{money(total)}</p></div>
+        {!isSourcing && request.budget ? <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${over ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-800'}`}>{over ? 'Above buyer budget' : 'Within buyer budget'}</span> : null}
+        <button className="btn-primary" disabled={busy}>{busy ? 'Saving...' : method === 'post' ? (isSourcing ? 'Submit sourcing offer' : 'Submit offer') : 'Save changes'}</button>
+      </div>
+    </form>
+  );
+}
+
+const STEPS = [['open', 'Posted'], ['offers_received', 'Offers'], ['supplier_sourcing', 'Sourcing'], ['ordered', 'Ordered'], ['completed', 'Completed']];
+const STEP_AT = { open: 0, offers_received: 1, supplier_sourcing: 2, supplier_offers_received: 2, ordered: 3, completed: 4 };
+
+function Progress({ status, escalated }) {
+  if (status === 'cancelled') return <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-sm font-semibold text-rose-700"><AlertTriangle size={16} /> This request was cancelled.</div>;
+  const steps = STEPS.filter(([s]) => s !== 'supplier_sourcing' || escalated);
+  const level = STEP_AT[status] ?? 0; let cur = 0;
+  steps.forEach(([s], i) => { if (STEP_AT[s] <= level) cur = i; });
+  return (
+    <ol className="grid rounded-2xl border border-line bg-surface p-2 " style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+      {steps.map(([s, l], i) => {
+        const done = i < cur || status === 'completed'; const now = i === cur && status !== 'completed';
+        return (
+          <li key={s} className={`relative flex flex-col items-center gap-1.5 rounded-xl px-1 py-3 text-center ${now ? 'bg-cobalt-50' : ''}`}>
+            <span className={`grid h-7 w-7 place-items-center rounded-full text-[11px] font-semibold ${done ? 'bg-cobalt-100 text-cobalt-300' : now ? 'bg-cobalt text-white ring-4 ring-cobalt/10' : 'bg-ivory-200 text-ink-faint'}`}>{done ? <Check size={13} /> : i + 1}</span>
+            <span className={`text-[11px] font-semibold sm:text-xs ${now ? 'text-cobalt-700' : done ? 'text-heading' : 'text-ink-faint'}`}>{l}</span>
+          </li>);
+      })}
+    </ol>
+  );
+}
+
+export default function RequestDetail() {
+  const { id } = useParams(); const { user } = useAuth(); const toast = useToast(); const nav = useNavigate();
+  const d = useFetch(`/requests/${id}`);
+  const role = user.role; const req = d.data?.request; const isOwner = d.data?.isOwner;
+  const isEscalator = role === 'seller' && req?.escalation?.seller && String(req.escalation.seller) === String(user._id);
+  const offers = useFetch(`/requests/${id}/offers`, {}, !!req && (isOwner || role === 'seller' || role === 'admin'));
+  const sOffers = useFetch(`/requests/${id}/sourcing-offers`, {}, !!req && (isEscalator || role === 'supplier' || role === 'admin'));
+  const products = useFetch('/products/mine', {}, role === 'seller');
+  const accepted = useFetch('/sourcing-offers/accepted/mine', {}, role === 'seller');
+  const [modal, setModal] = useState(null); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+  const [address, setAddress] = useState(user.address || '');
+  const [view, setView] = useState('compare');
+  const refresh = () => { d.reload(); offers.reload(); sOffers.reload(); setModal(null); };
+  const act = async (fn, ok) => { setBusy(true); try { const r = await fn(); toast(ok); return r; } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); } };
+
+  const open = req && ['open', 'offers_received'].includes(req.status);
+  const sourcingOpen = req && ['supplier_sourcing', 'supplier_offers_received'].includes(req.status);
+  const myOffer = role === 'seller' ? offers.data?.items.find((o) => o.status === 'pending') : null;
+  const mySourcing = role === 'supplier' ? sOffers.data?.items.find((o) => o.status === 'pending') : null;
+  const list = offers.data?.items || []; const pendingList = list.filter((o) => o.status === 'pending');
+  const cheapest = pendingList.length ? Math.min(...pendingList.map((o) => o.price * o.quantity)) : null;
+  const fastest = pendingList.length ? Math.min(...pendingList.map((o) => o.deliveryDays)) : null;
+  const maxTotal = list.length ? Math.max(...list.map((o) => o.price * o.quantity), req?.budget || 0) : 1;
+  const maxDays = list.length ? Math.max(...list.map((o) => o.deliveryDays), 1) : 1;
+  const backTo = { buyer: '/buyer/requests', seller: '/seller/requests', supplier: '/supplier/requests', admin: '/admin/requests' }[role];
+  const canDecide = (o) => isOwner && o.status === 'pending' && (open || sourcingOpen);
+  const showCompare = (isOwner || role === 'admin') && list.length > 1;
+
+  const offerActions = (o) => (<>
+    {canDecide(o) && <><button className="btn-primary btn-sm" onClick={() => setModal({ type: 'accept', offer: o })}>Accept</button><button className="btn-secondary btn-sm" onClick={() => setModal({ type: 'reject', offer: o })}>Decline</button></>}
+    {role === 'seller' && o.status === 'pending' && <><button className="btn-secondary btn-sm" onClick={() => setModal({ type: 'edit', offer: o })}>Edit</button><button className="btn-danger btn-sm" onClick={() => setModal({ type: 'withdraw', offer: o })}>Withdraw</button></>}
+  </>);
+
+  return (
+    <State f={d}>{req && (
+      <>
+        <Link to={backTo} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate transition hover:text-heading"><ArrowLeft size={15} /> Back</Link>
+        <header className="request-detail-heading mb-6">
+          <div className="flex flex-wrap items-center gap-2"><Badge status={req.status} /><span className="tnum text-[11px] text-ink-faint">Posted {dateFmt(req.createdAt)}{isOwner || role === 'admin' ? '' : ` by ${req.buyer?.name || 'a buyer'}`}</span></div>
+          <h1 className="mt-3 max-w-4xl text-[36px] leading-[1.04] text-heading sm:text-[46px]">{req.title}</h1>
+        </header>
+        <div className="mb-6"><Progress status={req.status} escalated={!!req.escalation?.seller} /></div>
+
+        <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
+          <div className="min-w-0 space-y-6">
+            <section className="request-detail-panel panel overflow-hidden">
+              <div className={`grid ${req.image ? 'md:grid-cols-[1fr_240px]' : ''}`}>
+                <div className="p-6">
+                  <p className="whitespace-pre-line leading-relaxed text-slate">{req.description}</p>
+                  <dl className="mt-6 grid grid-cols-2 gap-5 border-t border-line pt-5 sm:grid-cols-4">
+                    <Fact k="Quantity" v={req.quantity} strong /><Fact k="Budget" v={req.budget ? money(req.budget) : 'Open'} strong />
+                    <Fact k="Category" v={req.category?.name || '—'} /><Fact k="Deliver to" v={req.deliveryCity || '—'} />
+                  </dl>
+                </div>
+                {req.image && <div className="relative min-h-[200px] border-t border-line bg-ivory-200 md:border-l md:border-t-0"><img src={img(req.image)} alt="Reference" className="absolute inset-0 h-full w-full object-cover" /></div>}
+              </div>
+              {sourcingOpen && req.escalation?.note && <p className="flex gap-2 border-t border-brass/20 bg-brass-light/60 px-6 py-3 text-sm text-brass-dark"><Glyph name="route" size={16} /><span><span className="font-semibold">Sourcing note:</span> {req.escalation.note}</span></p>}
+            </section>
+
+            {(isOwner || role === 'admin' || role === 'seller') && (
+              <section>
+                <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                  <div><p className="eyebrow">{role === 'seller' ? 'Your response' : 'Offer comparison'}</p><h2 className="mt-1 text-[30px] leading-none text-heading">{role === 'seller' ? 'Your offer' : `${list.length} ${list.length === 1 ? 'offer' : 'offers'}`}</h2></div>
+                  {showCompare && <Tabs value={view} onChange={setView} items={[['compare', 'Compare'], ['cards', 'Details']]} />}
+                </div>
+                <State f={offers} empty={offers.data && !list.length && <Empty title={role === 'seller' ? 'You have not made an offer' : 'No offers yet'} hint={role === 'seller' ? 'Submit an offer below.' : 'Sellers will see your request and respond. You will be notified.'} />}>
+                  {showCompare && view === 'compare' ? (
+                    <div className="request-detail-panel panel overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[760px]">
+                          <thead className="border-b border-line bg-ivory-100/70"><tr>{['Seller', 'Unit price', 'Qty', 'Total vs budget', 'Delivery', ''].map((h) => <th key={h} className="th">{h}</th>)}</tr></thead>
+                          <tbody className="divide-y divide-line">
+                            {list.map((o) => {
+                              const total = o.price * o.quantity; const best = o.status === 'pending' && total === cheapest && pendingList.length > 1; const quick = o.status === 'pending' && o.deliveryDays === fastest && pendingList.length > 1;
+                              const over = req.budget && total > req.budget;
+                              return (
+                                <tr key={o._id} className={`align-top transition ${best ? 'bg-cobalt-50/50' : ''} ${o.status !== 'pending' ? 'opacity-60' : ''}`}>
+                                  <td className="td"><p className="font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p><p className="text-xs text-ink-faint">{o.seller?.city || ''}{o.product ? ` · ${o.product.name}` : ''}</p>
+                                    <div className="mt-2 flex flex-wrap gap-1">{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div></td>
+                                  <td className="td">{money(o.price)}</td>
+                                  <td className="td">{o.quantity}{o.quantity !== req.quantity && <span className="block text-[11px] text-brass-dark">asked {req.quantity}</span>}</td>
+                                  <td className="td w-[220px]"><p className="font-serif text-xl leading-none text-heading">{money(total)}</p>
+                                    <div className="relative mt-2 h-1.5 rounded-full bg-ivory-200"><div className={`h-full rounded-full ${over ? 'bg-rose-400' : best ? 'bg-cobalt' : 'bg-mistblue-dark'}`} style={{ width: `${(total / maxTotal) * 100}%` }} />
+                                      {req.budget ? <span className="absolute -top-1 h-3.5 w-px bg-midnight" style={{ left: `${(req.budget / maxTotal) * 100}%` }} title="Budget" /> : null}</div>
+                                    {req.budget ? <p className={`mt-1 text-[11px] font-semibold ${over ? 'text-rose-700' : 'text-emerald-700'}`}>{over ? `${money(total - req.budget)} over budget` : 'Within budget'}</p> : null}</td>
+                                  <td className="td w-[150px]"><p className="flex items-center gap-1 font-semibold"><Clock size={13} className="text-slate" />{o.deliveryDays} days</p>
+                                    <div className="mt-2 h-1.5 rounded-full bg-ivory-200"><div className={`h-full rounded-full ${quick ? 'bg-emerald-500' : 'bg-mistblue-dark'}`} style={{ width: `${(o.deliveryDays / maxDays) * 100}%` }} /></div></td>
+                                  <td className="td"><div className="flex justify-end gap-1.5">{offerActions(o)}</div></td>
+                                </tr>);
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      {req.budget ? <p className="flex items-center gap-2 border-t border-line px-5 py-3 text-xs text-slate"><span className="h-3 w-px bg-midnight" /> Marker shows your budget of {money(req.budget)}</p> : null}
+                    </div>
+                  ) : (
+                    <div className="space-y-3">{list.map((o) => {
+                      const total = o.price * o.quantity; const within = req.budget ? total <= req.budget * 1 : null;
+                      const best = o.status === 'pending' && total === cheapest && pendingList.length > 1;
+                      return (
+                        <article key={o._id} className={`rounded-xl border bg-surface p-5  ${best ? 'border-cobalt/40 ring-4 ring-cobalt/5' : 'border-line'}`}>
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-cobalt text-white"><Store size={18} /></span>
+                              <div><p className="font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p><p className="flex items-center gap-1 text-xs text-ink-faint">{o.seller?.city && <><MapPin size={11} />{o.seller.city}</>}{o.product && <> · {o.product.name}</>}</p></div></div>
+                            <Badge status={o.status} />
+                          </div>
+                          <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl bg-pearl p-4 sm:grid-cols-4">
+                            <Fact k="Unit price" v={money(o.price)} /><Fact k="Quantity" v={<>{o.quantity}{o.quantity !== req.quantity && <span className="text-brass-dark"> (asked {req.quantity})</span>}</>} />
+                            <Fact k="Total" v={<>{money(total)}{within === false && <span className="block text-xs text-rose-700">Over budget</span>}</>} /><Fact k="Delivery" v={`${o.deliveryDays} days`} />
+                          </dl>
+                          {o.description && <p className="mt-4 text-sm text-slate">{o.description}</p>}
+                          {o.status === 'pending' && pendingList.length > 1 && <p className="mt-3 flex gap-2 text-xs">{total === cheapest && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt-50 px-2.5 py-1 font-semibold text-cobalt-700"><Trophy size={11} /> Lowest total</span>}{o.deliveryDays === fastest && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800"><Zap size={11} /> Fastest delivery</span>}</p>}
+                          {(canDecide(o) || (role === 'seller' && o.status === 'pending')) && <div className="mt-4 flex gap-2 border-t border-line pt-4">{offerActions(o)}</div>}
+                        </article>);
+                    })}</div>
+                  )}
+                </State>
+              </section>)}
+
+            {role === 'seller' && open && !myOffer && (
+              <Section title="Submit an offer"><OfferForm request={req} products={products.data?.items} sourcing={accepted.data?.items.filter((s) => String(s.request?._id) === id)} endpoint={`/requests/${id}/offers`} onDone={refresh} /></Section>)}
+
+            {role === 'seller' && isEscalator && (
+              <section>
+                <p className="eyebrow">Supplier sourcing</p><h2 className="mb-4 mt-1 text-[30px] leading-none text-heading">Supplier offers</h2>
+                <State f={sOffers} empty={sOffers.data && !sOffers.data.items.length && <Empty title="No supplier offers yet" hint="Suppliers have been notified." />}>
+                  <div className="grid gap-3 md:grid-cols-2">{sOffers.data?.items.map((s) => (
+                    <article key={s._id} className="rounded-xl border border-line bg-surface p-5 ">
+                      <div className="flex items-start justify-between gap-2"><p className="font-semibold text-heading">{s.supplier?.businessName}</p><span className="flex gap-1.5"><Badge status={s.status} />{s.status === 'accepted' && <Badge status={s.fulfillment} />}</span></div>
+                      <dl className="mt-4 grid grid-cols-3 gap-3"><Fact k="Unit cost" v={money(s.price)} /><Fact k="Quantity" v={s.quantity} /><Fact k="Lead time" v={`${s.deliveryDays} days`} /></dl>
+                      {s.description && <p className="mt-3 text-sm text-slate">{s.description}</p>}
+                      {s.status === 'pending' && <div className="mt-4 flex gap-2 border-t border-line pt-4"><button className="btn-primary btn-sm" onClick={() => setModal({ type: 'select', offer: s })}>Select supplier</button><button className="btn-secondary btn-sm" onClick={() => setModal({ type: 'srej', offer: s })}>Decline</button></div>}
+                    </article>))}</div>
+                </State>
+                {open && sOffers.data?.items.some((s) => s.status === 'accepted') && <p className="mt-3 rounded-xl bg-cobalt-50 p-4 text-sm text-cobalt-700">You selected a supplier. Submit your offer to the buyer above and link the supplier offer.</p>}
+              </section>)}
+
+            {role === 'supplier' && (
+              <Section title="Your sourcing offer">
+                {sOffers.data?.items.map((s) => <div key={s._id} className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-pearl p-4 text-sm"><span><span className="font-serif text-xl text-heading">{money(s.price)}</span> × {s.quantity} · {s.deliveryDays} days lead time</span><Badge status={s.status} /></div>)}
+                {sourcingOpen && !mySourcing && <OfferForm isSourcing request={req} endpoint={`/requests/${id}/sourcing-offers`} onDone={refresh} />}
+                {!sourcingOpen && !sOffers.data?.items.length && <p className="text-sm text-slate">This request is no longer open for sourcing offers.</p>}
+              </Section>)}
+          </div>
+
+          <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+            {isOwner && req.order && <Link to={`/buyer/orders/${req.order}`} className="btn-primary w-full py-3">View order &amp; tracking</Link>}
+            {role === 'seller' && open && (
+              <div className="relative overflow-hidden rounded-xl border border-line bg-midnight p-5 text-white">
+                <div className="glow-brass absolute -right-10 -top-10 h-40 w-40" />
+                <span className="relative text-brass"><Glyph name="route" size={26} /></span>
+                <p className="relative mt-3 font-serif text-2xl">Can&apos;t supply this?</p>
+                <p className="relative mt-1 text-sm text-white/65">Escalate it so suppliers can source it. You choose the supplier and quote the buyer.</p>
+                <button className="btn-amber relative mt-4 w-full" onClick={() => setModal({ type: 'escalate' })}>Escalate to suppliers</button>
+              </div>)}
+            {(isOwner || role === 'admin') && req.statusHistory?.length > 0 && <div className="panel p-5"><h3 className="mb-4 text-[15px] text-heading">Status history</h3><Timeline items={req.statusHistory} /></div>}
+            {isOwner && !['ordered', 'completed', 'cancelled'].includes(req.status) && <button className="btn-danger w-full" onClick={() => setModal({ type: 'cancelReq' })}>Cancel request</button>}
+            {role === 'admin' && !['ordered', 'completed', 'cancelled'].includes(req.status) && <button className="btn-danger w-full" onClick={() => setModal({ type: 'adminCancel' })}>Cancel request (admin)</button>}
+          </aside>
+        </div>
+
+        {modal?.type === 'accept' && (
+          <Modal title="Accept this offer" onClose={() => setModal(null)}>
+            <div className="mb-5 rounded-xl border border-line bg-pearl p-4"><p className="tnum text-[10px] uppercase tracking-[.06em] text-ink-faint">Order total</p><p className="font-serif text-3xl text-heading">{money(modal.offer.price * modal.offer.quantity)}</p><p className="mt-1 text-sm text-slate">with {modal.offer.seller?.businessName}. Other pending offers will be declined.</p></div>
+            <Field label="Delivery address"><textarea className="input" rows={3} required value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
+            <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+              <button className="btn-primary" disabled={busy || !address.trim()} onClick={async () => { const r = await act(() => api.post(`/offers/${modal.offer._id}/accept`, { shippingAddress: address }), 'Order created'); if (r) nav(`/buyer/orders/${r.data.order._id}`); }}>Confirm and create order</button></div>
+          </Modal>)}
+        {modal?.type === 'reject' && <Confirm danger title="Decline offer" message="The seller will be notified that this offer was declined." confirmLabel="Decline offer" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/offers/${modal.offer._id}/reject`), 'Offer declined'); refresh(); }} />}
+        {modal?.type === 'withdraw' && <Confirm danger title="Withdraw offer" message="The buyer will no longer see this offer." confirmLabel="Withdraw" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/offers/${modal.offer._id}/withdraw`), 'Offer withdrawn'); refresh(); }} />}
+        {modal?.type === 'cancelReq' && <Confirm danger title="Cancel request" message="Pending offers will be declined. This cannot be undone." confirmLabel="Cancel request" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/requests/${id}/cancel`), 'Request cancelled'); refresh(); }} />}
+        {modal?.type === 'adminCancel' && <Confirm danger title="Cancel request" message="The buyer will be notified." confirmLabel="Cancel request" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/admin/requests/${id}/cancel`, {}), 'Request cancelled'); refresh(); }} />}
+        {modal?.type === 'select' && <Confirm title="Select this supplier" message="Other pending supplier offers will be declined. You can then submit your own offer to the buyer." confirmLabel="Select supplier" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/sourcing-offers/${modal.offer._id}/select`), 'Supplier selected'); refresh(); }} />}
+        {modal?.type === 'srej' && <Confirm danger title="Decline supplier offer" message="The supplier will be notified." confirmLabel="Decline" busy={busy} onClose={() => setModal(null)} onConfirm={async () => { await act(() => api.post(`/sourcing-offers/${modal.offer._id}/reject`), 'Offer declined'); refresh(); }} />}
+        {modal?.type === 'escalate' && (
+          <Modal title="Escalate to suppliers" onClose={() => setModal(null)}>
+            <Field label="What do suppliers need to know?" hint="For example: item not stocked, needs import, brand or specification."><textarea className="input" rows={4} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setModal(null)}>Cancel</button>
+              <button className="btn-amber" disabled={busy || !note.trim()} onClick={async () => { await act(() => api.post(`/requests/${id}/escalate`, { note }), 'Request escalated'); refresh(); }}>Escalate</button></div>
+          </Modal>)}
+        {modal?.type === 'edit' && <Modal title="Edit offer" onClose={() => setModal(null)}><OfferForm request={req} method="patch" initial={{ price: modal.offer.price, quantity: modal.offer.quantity, deliveryDays: modal.offer.deliveryDays, description: modal.offer.description }} endpoint={`/offers/${modal.offer._id}`} onDone={refresh} /></Modal>}
+      </>)}
+    </State>
+  );
+}

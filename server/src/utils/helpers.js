@@ -1,0 +1,37 @@
+import { Notification, AuditLog } from '../models/index.js';
+
+export class ApiError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+export const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+export function pick(obj, keys) {
+  const out = {};
+  for (const k of keys) if (obj[k] !== undefined) out[k] = obj[k];
+  return out;
+}
+export function required(body, fields) {
+  const missing = fields.filter((f) => body[f] === undefined || body[f] === null || String(body[f]).trim() === '');
+  if (missing.length) throw new ApiError(400, `Missing required field(s): ${missing.join(', ')}`);
+}
+export function num(value, name, { min = 0, integer = false } = {}) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n < min || (integer && !Number.isInteger(n))) {
+    throw new ApiError(400, `${name} must be ${integer ? 'a whole number' : 'a number'} of at least ${min}`);
+  }
+  return n;
+}
+export function paging(query, defLimit = 12) {
+  const page = Math.max(1, parseInt(query.page) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(query.limit) || defLimit));
+  return { page, limit, skip: (page - 1) * limit };
+}
+export const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export async function notify(user, type, message, link) {
+  try { await Notification.create({ user, type, message, link }); } catch (e) { console.error('notify failed', e.message); }
+}
+export async function audit(actor, action, target, meta) {
+  try { await AuditLog.create({ actor, action, target, meta }); } catch (e) { console.error('audit failed', e.message); }
+}
+export const pushHistory = (doc, status, by, note) => doc.statusHistory.push({ status, by, note, at: new Date() });
