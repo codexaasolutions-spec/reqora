@@ -7,6 +7,7 @@ import { State, Empty, Pager, Modal, Field } from '../components/ui';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
+import { useT } from '../context/LangContext';
 
 export const Stars = ({ value = 0, size = 13 }) => (
   <span className="inline-flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
@@ -216,6 +217,7 @@ function Gallery({ p }) {
 }
 
 export function ProductDetail() {
+  const tr = useT();
   const { id } = useParams(); const { user } = useAuth(); const cart = useCart(); const toast = useToast(); const nav = useNavigate(); const loc = useLocation();
   const d = useFetch(`/products/${id}`);
   const p = d.data?.product;
@@ -275,8 +277,8 @@ export function ProductDetail() {
                     <span className="tnum w-10 text-center font-medium">{qty}</span>
                     <button className="grid h-11 w-11 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={qty >= p.stock} onClick={() => setQty(qty + 1)} aria-label="Increase quantity"><Plus size={15} /></button>
                   </div>
-                  <button className="btn-secondary h-11 flex-1 sm:flex-none" onClick={() => addToCart(false)}><ShoppingCart size={16} /> Add to cart</button>
-                  <button className="btn-primary h-11 flex-1 sm:flex-none" onClick={() => addToCart(true)}>Buy now</button>
+                  <button className="btn-secondary h-11 flex-1 sm:flex-none" onClick={() => addToCart(false)}><ShoppingCart size={16} /> {tr('Add to cart')}</button>
+                  <button className="btn-primary h-11 flex-1 sm:flex-none" onClick={() => addToCart(true)}>{tr('Buy now')}</button>
                 </div>)}
               {p.stock === 0 && <p className="mt-8 rounded-xl border border-line bg-surface-2 p-4 text-sm text-slate">This item is out of stock. Post a request below and sellers can offer it to you.</p>}
 
@@ -287,15 +289,15 @@ export function ProductDetail() {
 
               <div className="mt-6 flex items-center gap-4 rounded-xl border border-line bg-surface p-4">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-surface-2 text-heading"><Store size={19} /></span>
-                <div className="min-w-0 flex-1"><p className="text-xs text-ink-faint">Sold by</p>
-                  <p className="truncate font-medium text-heading">{p.seller?.businessName || p.seller?.name}</p>
+                <div className="min-w-0 flex-1"><p className="text-xs text-ink-faint">{tr('Sold by')}</p>
+                  <Link to={`/store/${p.seller?._id}`} className="block truncate font-medium text-heading hover:text-cobalt-700">{p.seller?.businessName || p.seller?.name}</Link>
                   {p.seller?.city && <p className="flex items-center gap-1 text-xs text-slate"><MapPin size={11} /> {p.seller.city}</p>}</div>
                 <div className="text-right">
                   <span className="hidden items-center justify-end gap-1 text-xs font-medium text-emerald-700 sm:flex"><ShieldCheck size={14} /> Registered seller</span>
                   <p className="mt-1 text-xs text-slate">{d.data.sellerRating?.count ? <>Seller rating <span className="tnum font-medium text-heading">{d.data.sellerRating.avg}/5</span> ({d.data.sellerRating.count})</> : 'No seller reviews yet'}</p>
                 </div>
               </div>
-              {(!user || user.role === 'buyer') && <button className="btn-ghost mt-3" onClick={chat}><MessageSquare size={15} /> Chat with seller</button>}
+              {(!user || user.role === 'buyer') && <button className="btn-ghost mt-3" onClick={chat}><MessageSquare size={15} /> {tr('Chat with seller')}</button>}
 
               <div className="mt-6 rounded-xl border border-line bg-surface p-5">
                 <p className="font-medium text-heading">Need a different quantity or a better price?</p>
@@ -307,14 +309,14 @@ export function ProductDetail() {
           </div>
           <div className="mt-20 grid gap-10 border-t border-line pt-12 lg:grid-cols-2">
             <section>
-              <h2 className="text-2xl">Specifications</h2>
+              <h2 className="text-2xl">{tr('Specifications')}</h2>
               {p.specs?.length ? (
                 <table className="mt-6 w-full text-sm"><tbody className="divide-y divide-line border-y border-line">{p.specs.map((x, i) => (
                   <tr key={i}><th scope="row" className="w-2/5 py-3 pr-4 text-left font-normal text-ink-faint">{x.label}</th><td dir="auto" className="py-3 font-medium text-heading">{x.value}</td></tr>))}</tbody></table>
               ) : <p className="mt-4 text-sm text-slate">The seller has not added specifications. Use chat to ask about details.</p>}
             </section>
             <section>
-              <h2 className="text-2xl">Delivery & returns</h2>
+              <h2 className="text-2xl">{tr('Delivery & returns')}</h2>
               <ul className="mt-6 space-y-4 text-sm">
                 <li className="flex gap-3"><Truck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Delivery</p><p className="text-slate">Ships from the seller{p.seller?.city ? ` in ${p.seller.city}` : ''}. {fee !== undefined ? <>Delivery fee <span className="tnum font-medium text-heading">{money(fee)}</span> per seller, shown again at checkout.</> : 'The delivery fee is shown at checkout.'}</p></div></li>
                 <li className="flex gap-3"><Wallet size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Payment</p><p className="text-slate">Cash on delivery{testPay ? '. JazzCash, Easypaisa and card run in test mode only.' : '.'}</p></div></li>
@@ -324,7 +326,7 @@ export function ProductDetail() {
             </section>
           </div>
           <section id="reviews" className="mt-20 border-t border-line pt-12">
-            <h2 className="text-2xl">Customer reviews</h2>
+            <h2 className="text-2xl">{tr('Customer reviews')}</h2>
             {d.data.reviews.length ? (
               <div className="mt-8 grid gap-10 lg:grid-cols-[260px_1fr]">
                 <div>
@@ -343,7 +345,7 @@ export function ProductDetail() {
           </section>
           {d.data.related.length > 0 && (
             <section className="mt-20 border-t border-line pt-12">
-              <div className="mb-6 flex items-end justify-between"><h2 className="text-2xl">Related products</h2>
+              <div className="mb-6 flex items-end justify-between"><h2 className="text-2xl">{tr('Related products')}</h2>
                 <Link to={`/products?category=${p.category?._id}`} className="hidden items-center gap-1 text-sm font-medium text-cobalt-300 hover:text-heading sm:flex">More in {p.category?.name} <ArrowRight size={14} /></Link></div>
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{d.data.related.map((r) => <ProductCard key={r._id} p={{ ...r, category: r.category?.name ? r.category : p.category }} />)}</div>
             </section>)}
@@ -352,7 +354,7 @@ export function ProductDetail() {
               <div className="mx-auto flex max-w-md items-center gap-3">
                 <div className="min-w-0 flex-1"><p className="tnum font-semibold text-heading">{money(p.price)}</p><p className="truncate text-xs text-slate">{missing ? `Choose ${missing.name.toLowerCase()}` : `Qty ${qty}`}</p></div>
                 <button className="btn-secondary h-11 px-3" onClick={() => addToCart(false)} aria-label="Add to cart"><ShoppingCart size={17} /></button>
-                <button className="btn-primary h-11" onClick={() => addToCart(true)}>Buy now</button>
+                <button className="btn-primary h-11" onClick={() => addToCart(true)}>{tr('Buy now')}</button>
               </div>
             </div>)}
           {canBuy && p.stock > 0 && <div className="h-20 lg:hidden" aria-hidden="true" />}

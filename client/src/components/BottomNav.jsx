@@ -1,8 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
+import { useT } from '../context/LangContext';
 
 // Phone-only tab bar fixed to the bottom of the screen. items: [to, label, Icon, badge?, exact?]
 export default function BottomNav({ items }) {
-  const { pathname } = useLocation();
+  const { pathname } = useLocation(); const t = useT();
   const active = items
     .filter(([to, , , , exact]) => (exact ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)))
     .sort((a, b) => b[0].length - a[0].length)[0]?.[0];
@@ -18,7 +19,7 @@ export default function BottomNav({ items }) {
                   <Icon size={20} strokeWidth={on ? 2.2 : 1.8} />
                   {badge > 0 && <span className="absolute -right-2 -top-1.5 min-w-[16px] rounded-full bg-cobalt px-1 text-center text-[10px] font-semibold leading-4 text-white">{badge > 9 ? '9+' : badge}</span>}
                 </span>
-                {label}
+                {t(label)}
               </Link>
             </li>
           );

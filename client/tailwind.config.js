@@ -39,9 +39,11 @@ export default {
         rose: { 50: '#FEF2F2', 100: '#FEE2E2', 200: '#FECACA', 300: '#FCA5A5', 400: '#F87171', 500: '#EF4444', 600: '#DC2626', 700: '#B91C1C', 800: '#991B1B', 900: '#7F1D1D' },
       },
       fontFamily: {
-        serif: ['"Inter"', 'system-ui', 'sans-serif'],
-        display: ['"Inter Tight"', '"Inter"', 'system-ui', 'sans-serif'],
-        sans: ['"Inter"', 'system-ui', 'sans-serif'],
+        // Headings: Plus Jakarta Sans. Body, buttons and numbers: Inter. Urdu text falls through to Noto Sans Arabic.
+        serif: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        sans: ['"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        urdu: ['"Noto Sans Arabic"', '"Inter"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       boxShadow: {

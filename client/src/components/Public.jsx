@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User } from 'lucide-react';
 import BottomNav from './BottomNav';
 import SearchBox from './SearchBox';
+import { useT, LangSwitch } from '../context/LangContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
@@ -19,7 +20,7 @@ export function ScrollToTop() {
 }
 
 export function PublicLayout() {
-  const { user } = useAuth();
+  const { user } = useAuth(); const t = useT();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [menuMounted, menuState] = usePresence(open, 260);
@@ -40,13 +41,14 @@ export function PublicLayout() {
         <div className="mx-auto flex h-[72px] max-w-[1280px] items-center gap-8 px-5 sm:px-8">
           <Link to="/" aria-label="REQORA home" className="shrink-0"><Logo /></Link>
           <nav className="hidden items-center gap-7 lg:flex" aria-label="Main">
-            {LINKS.map(([to, t]) => <NavLink key={to} to={to} className={({ isActive }) => `lux-nav ${isActive ? 'is-active' : ''}`}>{t}</NavLink>)}
+            {LINKS.map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => `lux-nav ${isActive ? 'is-active' : ''}`}>{t(l)}</NavLink>)}
           </nav>
           <div className="ml-auto hidden w-full max-w-[260px] md:block"><MarketplaceSearch /></div>
           {showCart && <Link to="/cart" className="relative ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line text-heading md:ml-0" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white">{cart.count}</span>}</Link>}
+          <LangSwitch className="hidden sm:grid" />
           <div className="hidden shrink-0 items-center gap-5 lg:flex">
-            {user ? <Link to={home} className="lux-btn-dark">Workspace <ArrowRight size={15} /></Link>
-              : <><Link to="/login" className="lux-nav">Sign in</Link><Magnetic><Link to="/register" className="lux-btn-dark">Get started</Link></Magnetic></>}
+            {user ? <Link to={home} className="lux-btn-dark">{t('Workspace')} <ArrowRight size={15} className="rtl-flip" /></Link>
+              : <><Link to="/login" className="lux-nav">{t('Sign in')}</Link><Magnetic><Link to="/register" className="lux-btn-dark">{t('Get started')}</Link></Magnetic></>}
           </div>
           <button className={`${showCart ? '' : 'ml-auto md:ml-0'} grid h-10 w-10 place-items-center rounded-full border border-line text-heading lg:hidden`} onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
         </div>
@@ -60,13 +62,14 @@ export function PublicLayout() {
               <button onClick={() => setOpen(false)} className="grid h-10 w-10 place-items-center rounded-lg border border-line" aria-label="Close menu"><X size={18} /></button></div>
             <div className="px-5 pt-5"><MarketplaceSearch /></div>
             <nav className="flex flex-col p-3">
-              {LINKS.map(([to, t]) => (
-                <NavLink key={to} to={to} className={({ isActive }) => `rounded-lg px-3 py-3 text-[15px] font-medium ${isActive ? 'bg-surface-2 text-heading' : 'text-slate hover:bg-surface-2 hover:text-heading'}`}>{t}</NavLink>
+              {LINKS.map(([to, l]) => (
+                <NavLink key={to} to={to} className={({ isActive }) => `rounded-lg px-3 py-3 text-[15px] font-medium ${isActive ? 'bg-surface-2 text-heading' : 'text-slate hover:bg-surface-2 hover:text-heading'}`}>{t(l)}</NavLink>
               ))}
+              <div className="flex items-center justify-between px-3 py-3 text-[15px] font-medium text-slate">{t('Language')} <LangSwitch /></div>
             </nav>
             <div className="mt-auto grid gap-2 border-t border-line p-5">
-              {user ? <Link to={home} className="btn-primary py-3">Open dashboard</Link>
-                : <><Link to="/register" className="btn-primary py-3">Create account</Link><Link to="/login" className="btn-secondary py-3">Sign in</Link></>}
+              {user ? <Link to={home} className="btn-primary py-3">{t('Open dashboard')}</Link>
+                : <><Link to="/register" className="btn-primary py-3">{t('Create account')}</Link><Link to="/login" className="btn-secondary py-3">{t('Sign in')}</Link></>}
             </div>
           </div>
         </div>
@@ -89,6 +92,7 @@ export function PublicLayout() {
 const MarketplaceSearch = SearchBox;
 
 function Footer() {
+  const tr = useT();
   const cols = [
     ['Marketplace', [['/products', 'All products'], ['/community', 'Live demand'], ['/how-it-works', 'How it works']]],
     ['Join', [['/register?role=buyer', 'Buy on REQORA'], ['/sellers', 'Sell on REQORA'], ['/suppliers', 'Supply & source']]],
@@ -100,12 +104,12 @@ function Footer() {
         <div className="grid gap-14 lg:grid-cols-[1.4fr_2fr]">
           <div>
             <Logo />
-            <p className="mt-5 max-w-xs text-[15px] leading-relaxed text-slate">The demand-first marketplace.</p>
+            <p className="mt-5 max-w-xs text-[15px] leading-relaxed text-slate">{tr('The demand-first marketplace.')}</p>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             {cols.map(([t, items]) => (
-              <div key={t}><p className="text-sm font-semibold text-heading">{t}</p>
-                <ul className="mt-5 space-y-3.5">{items.map(([to, l]) => <li key={l}><Link to={to} className="text-[14px] text-slate transition-colors hover:text-heading">{l}</Link></li>)}</ul></div>
+              <div key={t}><p className="text-sm font-semibold text-heading">{tr(t)}</p>
+                <ul className="mt-5 space-y-3.5">{items.map(([to, l]) => <li key={l}><Link to={to} className="text-[14px] text-slate transition-colors hover:text-heading">{tr(l)}</Link></li>)}</ul></div>
             ))}
           </div>
         </div>

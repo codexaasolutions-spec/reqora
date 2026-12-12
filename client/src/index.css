@@ -302,9 +302,9 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
    Generous whitespace, one display face, soft depth, pill controls, few words.
    ========================================================================== */
 .lux-hero { background: radial-gradient(55% 60% at 88% 8%, #DBEAFE 0%, transparent 70%), radial-gradient(38% 48% at 0% 35%, #F0FDFA 0%, transparent 70%), #FAFAF9; }
-.lux-display { font-family: 'Inter Tight', 'Inter', system-ui, sans-serif; font-weight: 600; font-size: clamp(46px, 7vw, 84px); line-height: .98; letter-spacing: -.05em; color: #0F172A; }
-.lux-h2 { font-family: 'Inter Tight', 'Inter', system-ui, sans-serif; font-weight: 600; font-size: clamp(32px, 4vw, 48px); line-height: 1.04; letter-spacing: -.04em; color: #0F172A; }
-.lux-num { font-family: 'Inter Tight', 'Inter', system-ui, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -.035em; color: #0F172A; font-variant-numeric: tabular-nums; }
+.lux-display { font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif; font-weight: 600; font-size: clamp(46px, 7vw, 84px); line-height: .98; letter-spacing: -.05em; color: #0F172A; }
+.lux-h2 { font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif; font-weight: 600; font-size: clamp(32px, 4vw, 48px); line-height: 1.04; letter-spacing: -.04em; color: #0F172A; }
+.lux-num { font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Arabic', system-ui, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -.035em; color: #0F172A; font-variant-numeric: tabular-nums; }
 .lux-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: #1D4ED8; }
 .lux-pill { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; border: 1px solid #E7E5E4; background: rgb(255 255 255 / .75); padding: 6px 13px; font-size: 12.5px; font-weight: 500; color: #475569; backdrop-filter: blur(8px); }
 
@@ -342,3 +342,13 @@ a.request-card:hover { border-color: #93C5FD; box-shadow: 0 6px 18px -8px rgb(15
   a.request-card:hover { transform: translate3d(0, -3px, 0); }
 }
 a.request-card { transition: border-color 260ms var(--ease-out), box-shadow 320ms var(--ease-out), transform 320ms var(--ease-out), background-color 260ms var(--ease-out); }
+
+/* Urdu interface: Noto Sans Arabic, slightly larger line height for the script, and no negative tracking. */
+html[lang='ur'] body { font-family: 'Noto Sans Arabic', 'Inter', system-ui, sans-serif; }
+html[lang='ur'] h1, html[lang='ur'] h2, html[lang='ur'] h3, html[lang='ur'] .lux-display, html[lang='ur'] .lux-h2 { font-family: 'Noto Sans Arabic', 'Plus Jakarta Sans', system-ui, sans-serif; letter-spacing: 0; line-height: 1.35; }
+html[dir='rtl'] .rtl-flip { transform: scaleX(-1); }
+/* Right-to-left: side drawers slide in from the opposite edge. */
+html[dir='rtl'] .drawer-from-left { animation-name: drawerInR; }
+html[dir='rtl'] .drawer-from-right { animation-name: drawerInL; }
+html[dir='rtl'] [data-state='closed'] > .drawer-from-left { animation-name: drawerOutR; }
+html[dir='rtl'] [data-state='closed'] > .drawer-from-right { animation-name: drawerOutL; }

@@ -3,7 +3,7 @@ import { Conversation, Message, Product, Offer, SourcingOffer, BuyerRequest, Ord
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, notify } from '../utils/helpers.js';
-import { emitTo } from '../utils/realtime.js';
+import { emitTo, presenceOf } from '../utils/realtime.js';
 
 const sid = (x) => String(x?._id || x);
 const same = (a, b) => sid(a) === sid(b);
@@ -54,7 +54,7 @@ async function resolveContext(user, kind, id) {
 const convView = async (c, me) => {
   const other = c.participants.find((p) => !same(p, me));
   const unread = await Message.countDocuments({ conversation: c._id, sender: { $ne: me }, read: false });
-  return { _id: c._id, context: c.context, lastText: c.lastText, lastAt: c.lastAt, other, unread };
+  return { _id: c._id, context: c.context, lastText: c.lastText, lastAt: c.lastAt, other: other && { ...(other.toObject?.() || other), ...presenceOf(other) }, unread };
 };
 
 chats.get('/', wrap(async (req, res) => {
@@ -87,7 +87,9 @@ chats.get('/:id', wrap(async (req, res) => {
   const filter = { conversation: c._id };
   if (req.query.after) filter.createdAt = { $gt: new Date(req.query.after) };
   const messages = await Message.find(filter).sort('createdAt').limit(300).lean();
-  await Message.updateMany({ conversation: c._id, sender: { $ne: req.user._id }, read: false }, { read: true });
+  const seen = await Message.updateMany({ conversation: c._id, sender: { $ne: req.user._id }, read: false }, { read: true });
+  // Tell the other person their messages were seen, so "Sent" turns into "Seen" without a refresh.
+  if (seen.modifiedCount) { const other = c.participants.find((p) => !same(p, req.user._id)); emitTo(other, 'read', { conversation: String(c._id) }); }
   res.json({ conversation: await convView(c.toObject(), req.user._id), messages });
 }));
 

@@ -4,6 +4,7 @@ import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCirc
 import api, { errMsg, money, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useCart, lineKey } from '../context/CartContext';
+import { useT } from '../context/LangContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { Empty, Field, State } from '../components/ui';
@@ -30,21 +31,21 @@ function useTotals(items) {
   return { groups, subtotal, delivery, fee, total: subtotal + delivery, paymentMode: s.data?.paymentMode };
 }
 
-const Summary = ({ t, children }) => (
+const Summary = ({ t, children }) => { const tr = useT(); return (
   <aside className="panel h-fit space-y-3 p-5 lg:sticky lg:top-24">
     <h2 className="text-[15px] font-semibold">Order summary</h2>
-    <div className="flex justify-between text-sm"><span className="text-slate">Subtotal</span><span className="tnum font-medium text-heading">{money(t.subtotal)}</span></div>
+    <div className="flex justify-between text-sm"><span className="text-slate">{tr('Subtotal')}</span><span className="tnum font-medium text-heading">{money(t.subtotal)}</span></div>
     <div className="flex justify-between text-sm"><span className="text-slate">Delivery ({t.groups.length} {t.groups.length === 1 ? 'seller' : 'sellers'} × {money(t.fee)})</span><span className="tnum font-medium text-heading">{money(t.delivery)}</span></div>
-    <div className="flex justify-between border-t border-line pt-3"><span className="font-semibold text-heading">Total</span><span className="tnum text-lg font-semibold text-heading">{money(t.total)}</span></div>
+    <div className="flex justify-between border-t border-line pt-3"><span className="font-semibold text-heading">{tr('Total')}</span><span className="tnum text-lg font-semibold text-heading">{money(t.total)}</span></div>
     {children}
   </aside>
-);
+); };
 
 export default function Cart() {
-  const { items, update, remove } = useCart();
+  const { items, update, remove } = useCart(); const tr = useT();
   const t = useTotals(items);
   return (
-    <Wrap title="Your cart">
+    <Wrap title={tr('Your cart')}>
       {!items.length ? <Empty title="Your cart is empty" hint="Browse the marketplace, or post a request if you can't find what you need." action={<Link to="/products" className="btn-primary">Shop products</Link>} /> : (
         <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
           <div className="space-y-6">
@@ -70,7 +71,7 @@ export default function Cart() {
                   </li>))}</ul>
               </section>))}
           </div>
-          <Summary t={t}><Link to="/checkout" className="btn-primary w-full py-3">Proceed to checkout <ArrowRight size={15} /></Link></Summary>
+          <Summary t={t}><Link to="/checkout" className="btn-primary w-full py-3">{tr('Proceed to checkout')} <ArrowRight size={15} className="rtl-flip" /></Link></Summary>
         </div>)}
     </Wrap>
   );
@@ -80,7 +81,7 @@ const METHODS = [['cod', 'Cash on delivery', Banknote], ['jazzcash', 'JazzCash',
 const METHOD_NAME = { cod: 'Cash on delivery', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: 'Card' };
 
 export function Checkout() {
-  const { items, clear } = useCart(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation(); const nav = useNavigate();
+  const { items, clear } = useCart(); const tr = useT(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation(); const nav = useNavigate();
   const t = useTotals(items);
   const [address, setAddress] = useState(user?.address ? `${user.address}${user.city ? `, ${user.city}` : ''}` : '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -114,7 +115,7 @@ export function Checkout() {
   };
 
   return (
-    <Wrap title="Checkout">
+    <Wrap title={tr('Checkout')}>
       <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
         <div className="space-y-6">
           <section className="panel p-6">

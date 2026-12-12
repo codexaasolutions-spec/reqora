@@ -1,3 +1,4 @@
+import { stores, banners } from './routes/stores.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -56,6 +57,8 @@ app.use('/api/reviews', reviews);
 app.use('/api/disputes', disputes);
 app.use('/api/reports', reports);
 app.use('/api/payouts', payouts);
+app.use('/api/stores', stores);
+app.use('/api/banners', banners);
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Endpoint not found' }));
 
 // Production: serve the built React app from the same origin, with SPA fallback for client routes.

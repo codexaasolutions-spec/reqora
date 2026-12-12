@@ -20,6 +20,8 @@ const userSchema = new Schema({
   status: { type: String, enum: ['active', 'pending', 'suspended'], default: 'active', index: true },
   businessName: { type: String, trim: true },
   businessDescription: { type: String, trim: true, maxlength: 1000 },
+  // Seller storefront look: logo, cover banner and a one-line tagline.
+  store: { logo: String, banner: String, tagline: { type: String, trim: true, maxlength: 140 } },
   address: { type: String, trim: true },
   city: { type: String, trim: true },
   // Which notification categories the user receives. Account and security notices are always sent.
@@ -184,6 +186,13 @@ const disputeSchema = new Schema({
   resolution: String,
 }, opts);
 
+// Home page promotional banners managed by admins.
+const bannerSchema = new Schema({
+  title: { type: String, required: true, trim: true, maxlength: 80 }, subtitle: { type: String, trim: true, maxlength: 160 },
+  image: { type: String, required: true }, link: { type: String, trim: true, maxlength: 300 },
+  active: { type: Boolean, default: true }, order: { type: Number, default: 0 },
+}, opts);
+
 const reportSchema = new Schema({
   targetType: { type: String, enum: ['request', 'product', 'user', 'order'], required: true }, target: { type: Schema.Types.ObjectId, required: true },
   targetTitle: String, reporter: oid('User'), source: { type: String, enum: ['user', 'system'], default: 'user' },
@@ -215,4 +224,5 @@ export const Conversation = m('Conversation', conversationSchema);
 export const Message = m('Message', messageSchema);
 export const Dispute = m('Dispute', disputeSchema);
 export const Report = m('Report', reportSchema);
+export const Banner = m('Banner', bannerSchema);
 export const Payout = m('Payout', payoutSchema);

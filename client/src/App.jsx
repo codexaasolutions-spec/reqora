@@ -25,6 +25,8 @@ const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(a
 const cartPage = () => import('./pages/Cart'); const Cart = named(cartPage, 'default'); const Checkout = named(cartPage, 'Checkout'); const Pay = named(cartPage, 'Pay');
 const Messages = lazy(() => import('./pages/Messages'));
 const extra = () => import('./pages/Extra');
+const storesPage = () => import('./pages/Stores');
+const Store = named(storesPage, 'Store'); const StorefrontSettings = named(storesPage, 'StorefrontSettings'); const AdminBanners = named(storesPage, 'AdminBanners'); const AdminRequestModeration = named(storesPage, 'AdminRequestModeration');
 const BuyerCommunity = named(extra, 'BuyerCommunity'); const SellerInsights = named(extra, 'SellerInsights'); const Payouts = named(extra, 'Payouts'); const SellerReviews = named(extra, 'SellerReviews');
 const AdminDisputes = named(extra, 'AdminDisputes'); const AdminFlags = named(extra, 'AdminFlags'); const AdminPayouts = named(extra, 'AdminPayouts');
 
@@ -48,6 +50,7 @@ export default function App() {
         <Route path="/products" element={<Products />} />
         <Route path="/products/:id" element={<ProductDetail />} />
         <Route path="/image-search" element={<ImageSearch />} />
+        <Route path="/store/:id" element={<Store />} />
         <Route path="/how-it-works" element={<HowItWorks />} />
         <Route path="/community" element={<Community />} />
         <Route path="/sellers" element={<RoleLanding role="seller" />} />
@@ -86,6 +89,7 @@ export default function App() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="insights" element={<SellerInsights />} />
         <Route path="reviews" element={<SellerReviews />} />
+        <Route path="storefront" element={<StorefrontSettings />} />
         <Route path="payouts" element={<Payouts />} />
         <Route path="messages" element={<Messages />} />
         <Route path="messages/:id" element={<Messages />} />
@@ -121,6 +125,8 @@ export default function App() {
         <Route path="settings" element={<AdminSettings />} />
         <Route path="disputes" element={<AdminDisputes />} />
         <Route path="flags" element={<AdminFlags />} />
+        <Route path="moderation" element={<AdminRequestModeration />} />
+        <Route path="banners" element={<AdminBanners />} />
         <Route path="payouts" element={<AdminPayouts />} />
       </Route>
     </Routes>

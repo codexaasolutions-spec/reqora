@@ -172,6 +172,33 @@ r.patch('/reports/:id', wrap(async (req, res) => {
   res.json({ report: rep });
 }));
 
+// Community request moderation: open reports grouped by the reported request, with the request itself.
+r.get('/moderation/requests', wrap(async (req, res) => {
+  const status = req.query.status === 'closed' ? { $in: ['actioned', 'dismissed'] } : 'open';
+  const reps = await Report.find({ targetType: 'request', status }).populate('reporter', 'name role').sort('-createdAt').limit(300).lean();
+  const ids = [...new Set(reps.map((x) => String(x.target)))];
+  const reqs = await BuyerRequest.find({ _id: { $in: ids } }).populate('buyer', 'name email status').populate('category', 'name').lean();
+  const items = reqs.map((rq) => ({ request: rq, reports: reps.filter((x) => String(x.target) === String(rq._id)) }))
+    .sort((a, b) => b.reports.length - a.reports.length);
+  res.json({ items });
+}));
+r.post('/moderation/requests/:id', wrap(async (req, res) => {
+  const { action } = req.body; const note = String(req.body.note || '').trim().slice(0, 500);
+  if (!['dismiss', 'remove', 'remove_suspend'].includes(action)) throw new ApiError(400, 'Invalid action');
+  const rq = await BuyerRequest.findById(req.params.id);
+  if (!rq) throw new ApiError(404, 'Request not found');
+  if (action !== 'dismiss') {
+    if (!note) throw new ApiError(400, 'Give a reason; the buyer is told why');
+    const d = await BuyerRequest.findOneAndUpdate({ _id: rq._id, status: { $nin: ['ordered', 'completed', 'cancelled'] } }, { status: 'cancelled', $push: { statusHistory: { status: 'cancelled', by: req.user._id, note: `Removed by an administrator: ${note}` } } });
+    if (d) { await Offer.updateMany({ request: d._id, status: 'pending' }, { status: 'rejected' }); await SourcingOffer.updateMany({ request: d._id, status: 'pending' }, { status: 'rejected' }); }
+    await notify(rq.buyer, 'system', `Your request "${rq.title}" was removed by an administrator: ${note}`, `/buyer/requests/${rq._id}`);
+    if (action === 'remove_suspend') await User.updateOne({ _id: rq.buyer, role: { $ne: 'admin' } }, { status: 'suspended' });
+  }
+  await Report.updateMany({ targetType: 'request', target: rq._id, status: 'open' }, { status: action === 'dismiss' ? 'dismissed' : 'actioned', note: note || undefined });
+  await audit(req.user._id, `moderation.request.${action}`, String(rq._id), { note });
+  res.json({ ok: true });
+}));
+
 // Payout requests from sellers and suppliers
 r.get('/payouts', wrap(async (req, res) => {
   const f = {}; if (req.query.status) f.status = req.query.status;

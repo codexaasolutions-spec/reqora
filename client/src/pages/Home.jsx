@@ -4,7 +4,9 @@ import { ArrowRight, ArrowUpRight, Search, FileText, MessageSquareQuote, Scale, 
 import useFetch from '../lib/useFetch';
 import { money, demoPhoto, dateFmt } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
+import { useT } from '../context/LangContext';
 import { ProductCard, ProductCardSkeleton } from './Products';
+import { HomeBanners } from './Stores';
 import { CountUp, InView, Magnetic, Reveal, RevealImg, Stagger, useIndicator } from '../components/Motion';
 
 // Demo photography (Cloudinary CDN).
@@ -19,6 +21,7 @@ export default function Home() {
   return (
     <>
       <Hero stats={stats.data} />
+      <HomeBanners />
       <Categories cats={cats} />
       <Featured products={products} />
       <HowItWorks />
@@ -49,7 +52,7 @@ const MoreLink = ({ to, children }) => (
 
 /* ---------------------------------- Hero ---------------------------------- */
 function Hero({ stats }) {
-  const nav = useNavigate(); const { user } = useAuth();
+  const nav = useNavigate(); const { user } = useAuth(); const t = useT();
   const [q, setQ] = useState(''); const [mode, setMode] = useState('find');
   const tabsRef = useRef(null); const tab = useIndicator(tabsRef, mode);
   const submit = (e) => {
@@ -63,32 +66,32 @@ function Hero({ stats }) {
     <section className="lux-hero relative overflow-hidden">
       <Container className="relative grid items-center gap-16 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.08fr_1fr] lg:gap-10 lg:pb-28 lg:pt-20">
         <div>
-          <p className="hero-seq lux-pill" style={{ '--d': '40ms' }}><span className="h-1.5 w-1.5 rounded-full bg-cobalt" /> The demand-first marketplace</p>
+          <p className="hero-seq lux-pill" style={{ '--d': '40ms' }}><span className="h-1.5 w-1.5 rounded-full bg-cobalt" /> {t('The demand-first marketplace')}</p>
           <h1 className="lux-display mt-7">
-            <span className="hero-line"><span style={{ '--d': '120ms' }}>Ask once.</span></span>
-            <span className="hero-line"><span className="text-cobalt" style={{ '--d': '230ms' }}>Let sellers compete.</span></span>
+            <span className="hero-line"><span style={{ '--d': '120ms' }}>{t('Ask once.')}</span></span>
+            <span className="hero-line"><span className="text-cobalt" style={{ '--d': '230ms' }}>{t('Let sellers compete.')}</span></span>
           </h1>
           <p className="hero-seq mt-6 max-w-[440px] text-[17px] leading-[1.65] text-slate" style={{ '--d': '360ms' }}>
-            Post what you need, compare real offers and order with confidence.
+            {t('Post what you need, compare real offers and order with confidence.')}
           </p>
 
           <form onSubmit={submit} className="hero-seq mt-10 max-w-[520px]" style={{ '--d': '460ms' }}>
             <div ref={tabsRef} className="relative mb-4 inline-flex gap-6 text-[13px] font-medium" role="tablist" aria-label="Search mode">
               {tab && <span aria-hidden="true" className="tab-underline" data-instant={tab.animate ? undefined : ''} style={{ width: tab.w, transform: `translateX(${tab.x}px)` }} />}
-              {[['find', 'Shop products'], ['request', 'Request a product']].map(([v, l]) => (
+              {[['find', t('Shop products')], ['request', t('Request a product')]].map(([v, l]) => (
                 <button type="button" key={v} role="tab" aria-selected={mode === v} onClick={() => setMode(v)} className={`pb-2 transition-colors duration-200 ${mode === v ? 'text-heading' : 'text-ink-faint hover:text-heading'}`}>{l}</button>
               ))}
             </div>
             <div className="lux-search">
               <span key={mode} className="icon-swap grid shrink-0 place-items-center text-ink-faint">{mode === 'find' ? <Search size={18} /> : <FileText size={18} />}</span>
               <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={mode === 'find' ? 'Search products' : 'Describe what you need'}
-                placeholder={mode === 'find' ? 'Search laptops, sofas, sneakers…' : 'e.g. 20 ergonomic office chairs'} className="min-w-0 flex-1 bg-transparent py-3 text-[15px] text-heading placeholder:text-ink-faint focus:outline-none" />
-              <button className="lux-btn-dark shrink-0">{mode === 'find' ? 'Search' : 'Continue'}</button>
+                placeholder={mode === 'find' ? t('Search laptops, sofas, sneakers…') : t('e.g. 20 ergonomic office chairs')} className="min-w-0 flex-1 bg-transparent py-3 text-[15px] text-heading placeholder:text-ink-faint focus:outline-none" />
+              <button className="lux-btn-dark shrink-0">{mode === 'find' ? t('Search') : t('Continue')}</button>
             </div>
           </form>
 
           <dl className="hero-seq mt-12 flex max-w-[520px] divide-x divide-line" style={{ '--d': '560ms' }}>
-            {[['Open requests', stats?.requests], ['Sellers', stats?.sellers], ['Products', stats?.products]].map(([l, v]) => (
+            {[[t('Open requests'), stats?.requests], [t('Sellers'), stats?.sellers], [t('Products'), stats?.products]].map(([l, v]) => (
               <div key={l} className="flex-1 px-5 first:pl-0">
                 <dd className="lux-num">{v === undefined ? '—' : <CountUp value={v} />}</dd>
                 <dt className="mt-1 text-[12.5px] text-ink-faint">{l}</dt>

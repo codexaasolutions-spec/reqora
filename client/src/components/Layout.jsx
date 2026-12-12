@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck } from 'lucide-react';
+import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck, Palette, Image as ImageIcon, MessageSquareWarning } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useRealtime } from '../lib/realtime';
@@ -9,6 +9,7 @@ import { Logo } from './Brand';
 import { RouteTransition, usePresence } from './Motion';
 import { ScrollToTop } from './Public';
 import BottomNav from './BottomNav';
+import { useT, LangSwitch } from '../context/LangContext';
 
 // Five most-used destinations per role for the phone tab bar.
 const MOBILE = {
@@ -37,7 +38,7 @@ const ROLES = {
       ['Catalogue', [['/seller/products', 'Products & inventory', Package]]],
       ['Demand', [['/seller/requests', 'Matching requests', Inbox], ['/seller/offers', 'My offers', Tag], ['/seller/escalations', 'Supplier sourcing', Handshake], ['/seller/insights', 'Sales & insights', BarChart3]]],
       ['Fulfilment', [['/seller/orders', 'Orders', ShoppingBag], ['/seller/reviews', 'Reviews', Star], ['/seller/payouts', 'Earnings & payouts', Wallet]]],
-      ['Account', [['/seller/messages', 'Messages', MessageSquare], ['/seller/notifications', 'Notifications', Bell], ['/seller/profile', 'Business profile', Store]]],
+      ['Account', [['/seller/messages', 'Messages', MessageSquare], ['/seller/notifications', 'Notifications', Bell], ['/seller/storefront', 'Storefront', Palette], ['/seller/profile', 'Business profile', Store]]],
     ],
     cta: ['/seller/products', 'Manage catalogue'],
   },
@@ -57,8 +58,8 @@ const ROLES = {
       ['Command', [['/admin', 'Overview', LayoutDashboard, true]]],
       ['People', [['/admin/users', 'All users', Users, true, ''], ['/admin/users?role=buyer', 'Buyers', UserRound, true, 'role=buyer'], ['/admin/users?role=seller', 'Sellers', Building2, true, 'role=seller'], ['/admin/users?role=supplier', 'Suppliers', Factory, true, 'role=supplier']]],
       ['Verification', [['/admin/users?status=pending', 'Seller & supplier verification', ShieldCheck, true, 'status=pending'], ['/admin/products?approval=pending', 'Product approvals', CheckCircle2, true, 'approval=pending']]],
-      ['Marketplace', [['/admin/products', 'Products', Package, true, ''], ['/admin/categories', 'Categories', Layers], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes], ['/admin/payouts', 'Payouts', Wallet]]],
-      ['Trust & safety', [['/admin/flags', 'Flagged activity', Flag], ['/admin/disputes', 'Disputes', Scale]]],
+      ['Marketplace', [['/admin/products', 'Products', Package, true, ''], ['/admin/categories', 'Categories', Layers], ['/admin/banners', 'Home banners', ImageIcon], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes], ['/admin/payouts', 'Payouts', Wallet]]],
+      ['Trust & safety', [['/admin/flags', 'Flagged activity', Flag], ['/admin/moderation', 'Reported requests', MessageSquareWarning], ['/admin/disputes', 'Disputes', Scale]]],
       ['System', [['/admin/notifications', 'Notifications', Bell], ['/admin/settings', 'Platform settings', Settings]]],
     ],
   },
@@ -80,7 +81,7 @@ export default function Layout() {
   const [unread, setUnread] = useState(0); const [chatUnread, setChatUnread] = useState(0);
   const cart = useCart();
   const menuRef = useRef(null);
-  const R = ROLES[user.role];
+  const R = ROLES[user.role]; const t = useT();
 
   useEffect(() => {
     const load = () => {
@@ -104,19 +105,19 @@ export default function Layout() {
   const initials = (user.businessName || user.name).split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
   const sidebar = (
-    <div className="flex h-full flex-col border-r border-line bg-surface">
-      <div className="flex h-16 items-center border-b border-line px-5"><Link to="/"><Logo sub={R.name} /></Link></div>
+    <div className="flex h-full flex-col border-e border-line bg-surface">
+      <div className="flex h-16 items-center border-b border-line px-5"><Link to="/"><Logo sub={t(R.name)} /></Link></div>
       <nav className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Dashboard">
         {R.groups.map(([g, items]) => (
           <div key={g}>
-            <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-[.06em] text-ink-faint">{g}</p>
+            <p className="mb-1.5 px-3 text-[11px] font-medium uppercase tracking-[.06em] text-ink-faint">{t(g)}</p>
             <div className="space-y-px">
               {items.map(([to, text, Icon]) => {
                 const on = current?.[0] === to;
                 return (
                   <Link key={to} to={to} aria-current={on ? 'page' : undefined}
                     className={`group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${on ? 'bg-cobalt-50 text-heading ring-1 ring-inset ring-cobalt/20' : 'text-slate hover:bg-surface hover:text-heading'}`}>
-                    <Icon size={16} className={on ? 'text-cobalt-300' : 'text-ink-faint group-hover:text-slate'} /><span className="flex-1">{text}</span>
+                    <Icon size={16} className={on ? 'text-cobalt-300' : 'text-ink-faint group-hover:text-slate'} /><span className="flex-1">{t(text)}</span>
                     {text === 'Notifications' && unread > 0 && <span className="tnum rounded-md bg-cobalt px-1.5 py-px text-[11px] font-medium text-white">{unread}</span>}
                     {text === 'Messages' && chatUnread > 0 && <span className="tnum rounded-md bg-cobalt px-1.5 py-px text-[11px] font-medium text-white">{chatUnread}</span>}
                     {text === 'Cart' && cart.count > 0 && <span className="tnum rounded-md bg-surface-3 px-1.5 py-px text-[11px] font-medium text-heading">{cart.count}</span>}
@@ -127,7 +128,7 @@ export default function Layout() {
           </div>
         ))}
       </nav>
-      {R.cta && <div className="px-3 pb-3"><Link to={R.cta[0]} className="btn-primary w-full">{R.cta[1]}</Link></div>}
+      {R.cta && <div className="px-3 pb-3"><Link to={R.cta[0]} className="btn-primary w-full">{t(R.cta[1])}</Link></div>}
       <div className="flex items-center gap-3 border-t border-line px-4 py-3.5">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-surface-3 text-[11px] font-semibold text-heading">{initials}</span>
         <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-heading">{user.businessName || user.name}</p><p className="truncate text-[11.5px] text-ink-faint">{user.email}</p></div>
@@ -137,13 +138,13 @@ export default function Layout() {
   );
 
   return (
-    <div className="workspace-shell min-h-screen bg-ivory lg:pl-[232px]">
+    <div className="workspace-shell min-h-screen bg-ivory lg:ps-[232px]">
       <ScrollToTop />
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] lg:block">{sidebar}</aside>
+      <aside className="fixed inset-y-0 start-0 z-40 hidden w-[232px] lg:block">{sidebar}</aside>
       {drawerMounted && (
         <div className="fixed inset-0 z-50 lg:hidden" data-state={drawerState} role="dialog" aria-modal="true" aria-label="Navigation">
           <div className="overlay-backdrop absolute inset-0" onClick={() => setOpen(false)} />
-          <div className="drawer-from-left absolute inset-y-0 left-0 w-[272px] max-w-[86%] shadow-deep">
+          <div className="drawer-from-left absolute inset-y-0 start-0 w-[272px] max-w-[86%] shadow-deep">
             {sidebar}
             <button onClick={() => setOpen(false)} className="absolute right-3 top-3.5 grid h-9 w-9 place-items-center rounded-md border border-line bg-surface text-heading" aria-label="Close menu"><X size={17} /></button>
           </div>
@@ -154,12 +155,13 @@ export default function Layout() {
         <div className="flex h-16 items-center gap-3 px-4 sm:px-8">
           <button className="grid h-10 w-10 place-items-center rounded-lg border border-line lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={19} /></button>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm"><span className="text-ink-faint">{R.name}</span><span className="mx-2 text-line-strong">/</span><span className="font-medium text-heading">{current?.[1] || 'Workspace'}</span></p>
+            <p className="truncate text-sm"><span className="text-ink-faint">{t(R.name)}</span><span className="mx-2 text-line-strong">/</span><span className="font-medium text-heading">{t(current?.[1] || 'Workspace')}</span></p>
           </div>
-          {user.status === 'pending' && <span className="hidden rounded-md bg-brass-light px-2.5 py-1 text-xs font-medium text-brass-dark sm:inline">Pending verification</span>}
-          {user.role !== 'admin' && <Link to="/products" className="btn-ghost hidden md:inline-flex"><Search size={15} /> Marketplace</Link>}
+          {user.status === 'pending' && <span className="hidden rounded-md bg-brass-light px-2.5 py-1 text-xs font-medium text-brass-dark sm:inline">{t('Pending verification')}</span>}
+          {user.role !== 'admin' && <Link to="/products" className="btn-ghost hidden md:inline-flex"><Search size={15} /> {t('Marketplace')}</Link>}
           {user.role === 'buyer' && <Link to="/cart" className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{cart.count}</span>}</Link>}
           {user.role !== 'admin' && <Link to={`/${user.role}/messages`} className="relative hidden h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong sm:grid" aria-label={`Messages${chatUnread ? `, ${chatUnread} unread` : ''}`}><MessageSquare size={17} />{chatUnread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{chatUnread}</span>}</Link>}
+          <LangSwitch className="hidden sm:grid" />
           <Link to={`/${user.role}/notifications`} className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
             <Bell size={17} />{unread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{unread}</span>}
           </Link>
@@ -172,10 +174,10 @@ export default function Layout() {
             {menuMounted && (
               <div data-state={menuState} className="dropdown-panel absolute right-0 top-[calc(100%+8px)] w-60 overflow-hidden rounded-xl border border-line bg-surface p-1.5 shadow-deep" role="menu">
                 <div className="border-b border-line px-3 pb-3 pt-2"><p className="truncate text-sm font-medium text-heading">{user.name}</p><p className="truncate text-xs text-ink-faint">{user.email}</p></div>
-                <Link to={`/${user.role}/profile`} role="menuitem" className={`mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 ${user.role === 'admin' ? 'hidden' : ''}`}><User size={15} /> Profile &amp; settings</Link>
-                {user.role === 'admin' && <Link to="/admin/settings" role="menuitem" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><Settings size={15} /> Platform settings</Link>}
-                <Link to="/" role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><ExternalLink size={15} /> Public website</Link>
-                <button onClick={signOut} role="menuitem" className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50"><LogOut size={15} /> Log out</button>
+                <Link to={`/${user.role}/profile`} role="menuitem" className={`mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2 ${user.role === 'admin' ? 'hidden' : ''}`}><User size={15} /> {t('Profile & settings')}</Link>
+                {user.role === 'admin' && <Link to="/admin/settings" role="menuitem" className="mt-1 flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><Settings size={15} /> {t('Platform settings')}</Link>}
+                <Link to="/" role="menuitem" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm hover:bg-surface-2"><ExternalLink size={15} /> {t('Public website')}</Link>
+                <button onClick={signOut} role="menuitem" className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-rose-700 hover:bg-rose-50"><LogOut size={15} /> {t('Log out')}</button>
               </div>
             )}
           </div>
