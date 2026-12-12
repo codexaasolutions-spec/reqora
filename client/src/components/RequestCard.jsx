@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, MapPin, Package, CalendarDays } from 'lucide-react';
+import { ArrowUpRight, MapPin, Package, CalendarDays, Users, Tag } from 'lucide-react';
 import { Badge } from './ui';
 import { money, dateFmt } from '../lib/api';
 
@@ -19,10 +19,12 @@ export default function RequestCard({ request: r, to, sourcing = false }) {
       <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate">
         <span className="inline-flex items-center gap-1.5"><Package size={13} /> Quantity {r.quantity}</span>
         {r.deliveryCity && <span className="inline-flex items-center gap-1.5"><MapPin size={13} />{r.deliveryCity}</span>}
-        <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{dateFmt(r.createdAt)}</span>
+        <span className="inline-flex items-center gap-1.5"><CalendarDays size={13} />{dateFmt(r.createdAt)}{r.expiresAt && ` · until ${dateFmt(r.expiresAt)}`}</span>
+        {r.offerCount !== undefined && <span className="inline-flex items-center gap-1.5"><Tag size={13} />{r.offerCount} {r.offerCount === 1 ? 'offer' : 'offers'}</span>}
+        {r.participantCount > 0 && <span className="inline-flex items-center gap-1.5"><Users size={13} />{r.participantCount + 1} buyers · {r.totalQuantity} units</span>}
       </div>
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
-        <div className="flex flex-wrap gap-2"><Badge status={r.status} />{r.myOfferStatus && <Badge tone="blue">Your offer: {r.myOfferStatus}</Badge>}</div>
+        <div className="flex flex-wrap gap-2"><Badge status={r.status} />{r.myOfferStatus && <Badge tone="blue">Your offer: {r.myOfferStatus}</Badge>}{r.joined && <Badge tone="green">Joined</Badge>}{r.saved && <Badge tone="gray">Saved</Badge>}</div>
         {to && <span className="inline-flex items-center gap-1 text-xs font-medium text-cobalt-300">View request <ArrowUpRight size={14} /></span>}
       </div>
     </Tag>

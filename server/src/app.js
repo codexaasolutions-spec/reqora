@@ -16,6 +16,7 @@ import offers, { sourcing } from './routes/offers.js';
 import orders from './routes/orders.js';
 import admin from './routes/admin.js';
 import { notifications, dashboard, publicRoutes } from './routes/misc.js';
+import { chats, reviews, disputes, reports, payouts } from './routes/social.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.join(here, '../../client/dist');
@@ -50,6 +51,11 @@ app.use('/api/notifications', notifications);
 app.use('/api/dashboard', dashboard);
 app.use('/api/public', publicRoutes);
 app.use('/api/admin', admin);
+app.use('/api/chats', chats);
+app.use('/api/reviews', reviews);
+app.use('/api/disputes', disputes);
+app.use('/api/reports', reports);
+app.use('/api/payouts', payouts);
 app.use('/api', (_req, res) => res.status(404).json({ message: 'Endpoint not found' }));
 
 // Production: serve the built React app from the same origin, with SPA fallback for client routes.

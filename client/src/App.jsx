@@ -21,6 +21,11 @@ const SellerProducts = named(seller, 'SellerProducts'); const SellerOffers = nam
 const SupplierOffers = named(() => import('./pages/Supplier'), 'SupplierOffers');
 const AdminUsers = named(admin, 'AdminUsers'); const AdminProducts = named(admin, 'AdminProducts'); const AdminCategories = named(admin, 'AdminCategories');
 const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(admin, 'AdminOffers'); const AdminSettings = named(admin, 'AdminSettings');
+const cartPage = () => import('./pages/Cart'); const Cart = named(cartPage, 'default'); const Checkout = named(cartPage, 'Checkout');
+const Messages = lazy(() => import('./pages/Messages'));
+const extra = () => import('./pages/Extra');
+const BuyerCommunity = named(extra, 'BuyerCommunity'); const SellerInsights = named(extra, 'SellerInsights'); const Payouts = named(extra, 'Payouts'); const SellerReviews = named(extra, 'SellerReviews');
+const AdminDisputes = named(extra, 'AdminDisputes'); const AdminFlags = named(extra, 'AdminFlags'); const AdminPayouts = named(extra, 'AdminPayouts');
 
 function Guard({ role }) {
   const { user, loading } = useAuth(); const loc = useLocation();
@@ -47,6 +52,8 @@ export default function App() {
         <Route path="/suppliers" element={<RoleLanding role="supplier" />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/cart" element={<Cart />} />
+        <Route path="/checkout" element={<Checkout />} />
         <Route path="*" element={<NotFound />} />
       </Route>
 
@@ -57,6 +64,9 @@ export default function App() {
         <Route path="requests/:id" element={<RequestDetail />} />
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="community" element={<BuyerCommunity />} />
+        <Route path="messages" element={<Messages />} />
+        <Route path="messages/:id" element={<Messages />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
       </Route>
@@ -71,6 +81,11 @@ export default function App() {
         <Route path="escalations/:id" element={<RequestDetail />} />
         <Route path="orders" element={<Orders />} />
         <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="insights" element={<SellerInsights />} />
+        <Route path="reviews" element={<SellerReviews />} />
+        <Route path="payouts" element={<Payouts />} />
+        <Route path="messages" element={<Messages />} />
+        <Route path="messages/:id" element={<Messages />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
       </Route>
@@ -80,6 +95,11 @@ export default function App() {
         <Route path="requests" element={<Feed />} />
         <Route path="requests/:id" element={<RequestDetail />} />
         <Route path="offers" element={<SupplierOffers />} />
+        <Route path="orders" element={<Orders />} />
+        <Route path="orders/:id" element={<OrderDetail />} />
+        <Route path="payouts" element={<Payouts />} />
+        <Route path="messages" element={<Messages />} />
+        <Route path="messages/:id" element={<Messages />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="profile" element={<Profile />} />
       </Route>
@@ -96,6 +116,9 @@ export default function App() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="settings" element={<AdminSettings />} />
+        <Route path="disputes" element={<AdminDisputes />} />
+        <Route path="flags" element={<AdminFlags />} />
+        <Route path="payouts" element={<AdminPayouts />} />
       </Route>
     </Routes>
     </Suspense>

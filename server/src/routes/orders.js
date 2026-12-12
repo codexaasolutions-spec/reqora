@@ -1,24 +1,29 @@
 import { Router } from 'express';
-import { Order, BuyerRequest, Offer, Product } from '../models/index.js';
+import { Order, BuyerRequest, Offer, Product, SourcingOffer, Dispute, Report } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
-import { ApiError, wrap, paging, notify, pushHistory } from '../utils/helpers.js';
+import { ApiError, wrap, paging, notify, pushHistory, required, num } from '../utils/helpers.js';
+import { getSettings } from '../utils/settings.js';
 
 const r = Router();
 r.use(protect);
 const sid = (x) => String(x?._id || x);
+export const orderNumber = () => `RQ-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+const PAYMENT_METHODS = ['cod'];   // only cash on delivery is live; online gateways are not connected yet
 
 const SELLER_TRANSITIONS = {
   pending: ['confirmed', 'cancelled'], confirmed: ['processing', 'cancelled'],
   processing: ['shipped', 'cancelled'], shipped: ['delivered'],
 };
+// Sellers fulfil offer and catalogue orders; suppliers fulfil orders from their accepted supplier offers.
+const FULFILLERS = ['seller', 'supplier'];
 
 r.get('/', wrap(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
   const filter = {};
   if (req.user.role === 'buyer') filter.buyer = req.user._id;
-  else if (req.user.role === 'seller') filter.seller = req.user._id;
-  else if (req.user.role !== 'admin') throw new ApiError(403, 'Suppliers do not have orders');
+  else if (FULFILLERS.includes(req.user.role)) filter.seller = req.user._id;
   if (req.query.status) filter.status = req.query.status;
+  if (req.query.kind) filter.kind = req.query.kind;
   const [items, total] = await Promise.all([
     Order.find(filter).populate('buyer', 'name').populate('seller', 'businessName name').sort('-createdAt').skip(skip).limit(limit).lean(),
     Order.countDocuments(filter),
@@ -26,17 +31,82 @@ r.get('/', wrap(async (req, res) => {
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
 }));
 
+// ---- Catalogue checkout: one order per seller, stock reserved atomically, rolled back on failure ----
+r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
+  required(req.body, ['shippingAddress']);
+  const lines = Array.isArray(req.body.items) ? req.body.items : [];
+  if (!lines.length) throw new ApiError(400, 'Your cart is empty');
+  const method = req.body.paymentMethod || 'cod';
+  if (!PAYMENT_METHODS.includes(method)) throw new ApiError(400, 'Only cash on delivery is available right now');
+  const settings = await getSettings();
+
+  const merged = new Map();
+  for (const l of lines) {
+    const q = num(l.quantity, 'Quantity', { min: 1, integer: true });
+    merged.set(String(l.product), (merged.get(String(l.product)) || 0) + q);
+  }
+  const products = await Product.find({ _id: { $in: [...merged.keys()] } }).populate('seller', 'status');
+  if (products.length !== merged.size) throw new ApiError(409, 'Some items in your cart are no longer available');
+  for (const p of products) {
+    if (p.status !== 'active' || p.approval === 'pending' || p.approval === 'rejected' || p.seller?.status === 'suspended') throw new ApiError(409, `${p.name} is no longer available`);
+    if (p.stock < merged.get(String(p._id))) throw new ApiError(409, `Only ${p.stock} of ${p.name} left in stock`);
+  }
+
+  const reserved = [];
+  const release = () => Promise.all(reserved.map(([id, q]) => Product.updateOne({ _id: id }, { $inc: { stock: q } })));
+  try {
+    for (const p of products) {
+      const q = merged.get(String(p._id));
+      const ok = await Product.findOneAndUpdate({ _id: p._id, stock: { $gte: q } }, { $inc: { stock: -q } });
+      if (!ok) throw new ApiError(409, `${p.name} just sold out. Update your cart and try again.`);
+      reserved.push([p._id, q]);
+    }
+    const bySeller = new Map();
+    for (const p of products) {
+      const k = sid(p.seller);
+      if (!bySeller.has(k)) bySeller.set(k, []);
+      bySeller.get(k).push({ product: p._id, title: p.name, image: p.image, quantity: merged.get(String(p._id)), unitPrice: p.price });
+    }
+    const orders = [];
+    for (const [seller, items] of bySeller) {
+      const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+      const fee = Number(settings.deliveryFee) || 0;
+      const title = items.length === 1 ? items[0].title : `${items[0].title} + ${items.length - 1} more`;
+      orders.push(await Order.create({
+        orderNumber: orderNumber(), kind: 'product', buyer: req.user._id, seller,
+        item: { title, quantity: items.reduce((s, i) => s + i.quantity, 0), unitPrice: items.length === 1 ? items[0].unitPrice : undefined },
+        items, subtotal, deliveryFee: fee, total: subtotal + fee, paymentMethod: method, shippingAddress: req.body.shippingAddress,
+        statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order placed from cart (cash on delivery)' }],
+      }));
+    }
+    await Promise.all(orders.map((o) => notify(o.seller, 'new_order', `New order ${o.orderNumber}: ${o.item.title}`, `/seller/orders/${o._id}`)));
+    res.status(201).json({ orders });
+  } catch (e) {
+    await release();
+    throw e;
+  }
+}));
+
 async function loadOrder(req) {
-  const o = await Order.findById(req.params.id).populate('buyer', 'name email phone').populate('seller', 'businessName name email phone city');
+  const o = await Order.findById(req.params.id).populate('buyer', 'name email phone').populate('seller', 'businessName name email phone city role');
   if (!o) throw new ApiError(404, 'Order not found');
   const ok = req.user.role === 'admin' || sid(o.buyer) === sid(req.user._id) || sid(o.seller) === sid(req.user._id);
   if (!ok) throw new ApiError(403, 'You do not have access to this order');
   return o;
 }
 
-r.get('/:id', wrap(async (req, res) => res.json({ order: await loadOrder(req) })));
+r.get('/:id', wrap(async (req, res) => {
+  const order = await loadOrder(req);
+  const dispute = await Dispute.findOne({ order: order._id }).populate('entries.by', 'name businessName role').lean();
+  res.json({ order, dispute });
+}));
 
 async function restoreStock(order) {
+  if (order.kind === 'product') {
+    await Promise.all((order.items || []).map((i) => Product.updateOne({ _id: i.product }, { $inc: { stock: i.quantity } })));
+    return;
+  }
+  if (!order.offer) return;
   const offer = await Offer.findById(order.offer);
   if (offer?.product) await Product.updateOne({ _id: offer.product }, { $inc: { stock: order.item.quantity } });
 }
@@ -46,19 +116,27 @@ async function cancelOrder(order, actorId, note) {
   claimed.statusHistory.push({ status: 'cancelled', by: actorId, note, at: new Date() });
   await claimed.save();
   await restoreStock(order);
-  await Offer.updateOne({ _id: order.offer }, { status: 'withdrawn' });
+  if (!order.request) return claimed;
   const reqDoc = await BuyerRequest.findById(order.request);
-  if (reqDoc && reqDoc.status === 'ordered') {
+  // Only the request's main order reopens it; a group member's own order does not.
+  if (reqDoc && reqDoc.status === 'ordered' && sid(reqDoc.order) === sid(order._id)) {
+    if (order.offer) await Offer.updateOne({ _id: order.offer }, { status: 'withdrawn' });
+    if (order.sourcingOffer) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { status: 'withdrawn' });
     reqDoc.status = 'open'; reqDoc.acceptedOffer = undefined; reqDoc.order = undefined;
     pushHistory(reqDoc, 'open', actorId, 'Order cancelled; request reopened for new offers');
     await reqDoc.save();
+  } else if (reqDoc) {
+    const p = reqDoc.participants.find((x) => sid(x.order) === sid(order._id));
+    if (p) { p.order = undefined; await reqDoc.save(); }
   }
   return claimed;
 }
 
-r.patch('/:id/status', allow('seller'), wrap(async (req, res) => {
+const ownFulfilment = (order, user) => { if (sid(order.seller) !== sid(user._id)) throw new ApiError(403, 'This order belongs to another seller'); };
+
+r.patch('/:id/status', allow(...FULFILLERS), wrap(async (req, res) => {
   const order = await loadOrder(req);
-  if (sid(order.seller) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another seller');
+  ownFulfilment(order, req.user);
   const next = req.body.status;
   if (!(SELLER_TRANSITIONS[order.status] || []).includes(next)) throw new ApiError(409, `Cannot move an order from ${order.status} to ${next}`);
   if (next === 'cancelled') {
@@ -70,13 +148,14 @@ r.patch('/:id/status', allow('seller'), wrap(async (req, res) => {
   if (!updated) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
   updated.statusHistory.push({ status: next, by: req.user._id, note: req.body.note, at: new Date() });
   await updated.save();
+  if (order.sourcingOffer && ['shipped', 'delivered'].includes(next)) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { fulfillment: next });
   await notify(order.buyer._id, 'order_update', `Order ${order.orderNumber} is now ${next}`, `/buyer/orders/${order._id}`);
   res.json({ order: updated });
 }));
 
-r.patch('/:id/payment', allow('seller'), wrap(async (req, res) => {
+r.patch('/:id/payment', allow(...FULFILLERS), wrap(async (req, res) => {
   const order = await loadOrder(req);
-  if (sid(order.seller) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another seller');
+  ownFulfilment(order, req.user);
   if (!['paid', 'awaiting_payment', 'refunded'].includes(req.body.paymentStatus)) throw new ApiError(400, 'Invalid payment status');
   order.paymentStatus = req.body.paymentStatus;
   await order.save();
@@ -89,20 +168,31 @@ r.post('/:id/cancel', allow('buyer'), wrap(async (req, res) => {
   if (sid(order.buyer) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another buyer');
   if (order.status !== 'pending') throw new ApiError(409, 'You can only cancel an order before the seller confirms it');
   const c = await cancelOrder(order, req.user._id, 'Cancelled by buyer');
-  await notify(order.seller._id, 'order_update', `Order ${order.orderNumber} was cancelled by the buyer`, `/seller/orders/${order._id}`);
+  await notify(order.seller._id, 'order_update', `Order ${order.orderNumber} was cancelled by the buyer`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
+  // System flag: many cancellations in a day can signal abuse. An admin reviews it; it is not a confirmed violation.
+  const since = new Date(Date.now() - 24 * 3600 * 1000);
+  const recent = await Order.countDocuments({ buyer: req.user._id, status: 'cancelled', updatedAt: { $gte: since } });
+  if (recent >= 3 && !(await Report.exists({ target: req.user._id, source: 'system', status: 'open' }))) {
+    await Report.create({ targetType: 'user', target: req.user._id, targetTitle: req.user.name, source: 'system', reason: 'Frequent order cancellations', details: `${recent} orders cancelled by this buyer in the last 24 hours.` });
+  }
   res.json({ order: c });
 }));
 
 r.post('/:id/complete', allow('buyer'), wrap(async (req, res) => {
   const order = await loadOrder(req);
   if (sid(order.buyer) !== sid(req.user._id)) throw new ApiError(403, 'This order belongs to another buyer');
-  const c = await Order.findOneAndUpdate({ _id: order._id, status: 'delivered' }, { status: 'completed' }, { new: true });
+  const { commissionRate } = await getSettings();
+  const commission = Math.round(((order.subtotal ?? order.total) * (Number(commissionRate) || 0)) / 100);
+  const c = await Order.findOneAndUpdate({ _id: order._id, status: 'delivered' }, { status: 'completed', commission }, { new: true });
   if (!c) throw new ApiError(409, 'Only delivered orders can be marked complete');
   c.statusHistory.push({ status: 'completed', by: req.user._id, note: 'Buyer confirmed receipt', at: new Date() });
   await c.save();
-  const reqDoc = await BuyerRequest.findById(order.request);
-  if (reqDoc) { reqDoc.status = 'completed'; pushHistory(reqDoc, 'completed', req.user._id, 'Order completed'); await reqDoc.save(); }
-  await notify(order.seller._id, 'order_update', `Order ${order.orderNumber} was confirmed received`, `/seller/orders/${order._id}`);
+  if (order.request) {
+    const reqDoc = await BuyerRequest.findById(order.request);
+    if (reqDoc && sid(reqDoc.order) === sid(order._id)) { reqDoc.status = 'completed'; pushHistory(reqDoc, 'completed', req.user._id, 'Order completed'); await reqDoc.save(); }
+  }
+  if (order.sourcingOffer) await SourcingOffer.updateOne({ _id: order.sourcingOffer }, { fulfillment: 'delivered' });
+  await notify(order.seller._id, 'order_update', `Order ${order.orderNumber} was confirmed received`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
   res.json({ order: c });
 }));
 

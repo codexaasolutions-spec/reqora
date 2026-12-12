@@ -76,6 +76,7 @@ function SellerOverview({ s, recent, user }) {
     <>
       <Band eyebrow="Seller studio" title={user.businessName || user.name} sub="Your catalogue, buyer demand and fulfilment.">
         <Link to="/seller/products" className="btn-secondary"><Plus size={15} /> Add product</Link>
+        <Link to="/seller/insights" className="btn-secondary">Insights</Link>
         <Link to="/seller/requests" className="btn-primary">Answer requests <ArrowRight size={15} /></Link>
       </Band>
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
@@ -118,7 +119,7 @@ function SupplierOverview({ s, recent, user }) {
         <Stat label="Open opportunities" value={s.availableRequests} hint="Escalated by sellers" accent icon={Search} />
         <Stat label="Pending quotes" value={s.pendingOffers} />
         <Stat label="In fulfilment" value={s.pendingFulfillment} />
-        <Stat label="Delivered" value={s.completed} />
+        <Stat label="Active orders" value={s.activeOrders} hint="Orders from accepted offers" />
       </div>
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <Section title="Quote & fulfilment flow">
@@ -145,6 +146,8 @@ function AdminOverview({ s, recent }) {
       <Band eyebrow="Admin console" title="Platform overview" sub="Live figures across users, catalogue, demand and orders.">
         <Link to="/admin/users" className="btn-secondary">Manage users</Link>
       </Band>
+      {[[s.pendingApprovals, 'product listings awaiting approval', '/admin/products?approval=pending'], [s.openDisputes, 'open disputes', '/admin/disputes'], [s.openFlags, 'flagged items to review', '/admin/flags'], [s.pendingPayouts, 'payout requests', '/admin/payouts']].filter(([n]) => n > 0).map(([n, t, to]) => (
+        <Link key={to} to={to} className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-brass/30 bg-brass-light px-4 py-3 text-sm font-medium text-brass-dark"><span className="flex items-center gap-2.5"><ShieldAlert size={16} />{n} {t}</span><ArrowRight size={15} /></Link>))}
       {s.pendingVerification > 0 && (
         <Link to="/admin/users?status=pending" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-brass/30 bg-brass-light px-4 py-3 text-sm font-medium text-brass-dark">
           <span className="flex items-center gap-2.5"><ShieldAlert size={16} />{s.pendingVerification} business {s.pendingVerification === 1 ? 'account is' : 'accounts are'} awaiting verification</span><ArrowRight size={15} /></Link>)}
@@ -156,6 +159,17 @@ function AdminOverview({ s, recent }) {
         <Stat label="Offers" value={s.offers} />
         <Stat label="Active orders" value={s.activeOrders} hint={`${s.completedOrders} completed`} />
       </div>
+      <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3 2xl:grid-cols-6">
+        <Stat label="Platform revenue" value={money(s.platformRevenue)} hint="Commission on completed orders" />
+        <Stat label="Verified sellers" value={s.verifiedSellers} />
+        <Stat label="Verified suppliers" value={s.verifiedSuppliers} />
+        <Stat label="Fulfilled requests" value={s.fulfilledRequests} />
+        <Stat label="Open disputes" value={s.openDisputes} tone={s.openDisputes ? 'warn' : undefined} />
+        <Stat label="Flagged items" value={s.openFlags} tone={s.openFlags ? 'warn' : undefined} />
+      </div>
+      {s.months && <Section className="mt-6" title="Requests and orders, last 6 months">
+        <div className="grid gap-6 md:grid-cols-2"><div><p className="mb-2 text-xs text-ink-faint">Requests</p><Bars items={s.months.map((m) => ({ label: m.month, value: m.requests, color: 'bg-cobalt' }))} /></div><div><p className="mb-2 text-xs text-ink-faint">Orders</p><Bars items={s.months.map((m) => ({ label: m.month, value: m.orders, color: 'bg-emerald-500' }))} /></div></div>
+      </Section>}
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Section title="User composition" className="lg:col-span-2">
           <StackBar segments={[{ label: 'Buyers', value: s.buyers, color: 'bg-cobalt' }, { label: 'Sellers', value: s.sellers, color: 'bg-brass' }, { label: 'Suppliers', value: s.suppliers, color: 'bg-emerald-500' }]} />
@@ -173,17 +187,29 @@ function AdminOverview({ s, recent }) {
   );
 }
 
+// Notification type -> inbox category.
+const N_CAT = {
+  new_request: 'requests', request: 'requests', request_cancelled: 'requests', escalated: 'requests', sourcing_request: 'requests',
+  new_offer: 'offers', offer_accepted: 'offers', offer_rejected: 'offers', sourcing_offer: 'offers', sourcing_accepted: 'offers', sourcing_rejected: 'offers', sourcing_update: 'offers',
+  order_update: 'orders', payment_update: 'orders', new_order: 'orders', dispute: 'orders', review: 'orders', payout: 'orders',
+  message: 'messages',
+};
+const N_TABS = [['all', 'All'], ['unread', 'Unread'], ['requests', 'Requests'], ['offers', 'Offers'], ['orders', 'Orders'], ['messages', 'Messages'], ['system', 'System']];
+const catOf = (n) => N_CAT[n.type] || 'system';
+
 export function Notifications() {
   const [tab, setTab] = useState('all');
   const d = useFetch('/notifications');
   const read = async (n) => { if (!n.read) { await api.post(`/notifications/${n._id}/read`).catch(() => {}); d.reload(); } };
   const all = async () => { await api.post('/notifications/read-all'); d.reload(); };
-  const items = (d.data?.items || []).filter((n) => tab === 'all' || !n.read);
+  const list = d.data?.items || [];
+  const items = list.filter((n) => tab === 'all' || (tab === 'unread' ? !n.read : catOf(n) === tab));
   return (
     <>
       <PageHeader eyebrow="Inbox" title="Notifications" subtitle="Offers, orders and request updates across your account."
-        action={<>{d.data && <Tabs value={tab} onChange={setTab} items={[['all', 'All', d.data.items.length], ['unread', 'Unread', d.data.unread]]} />}{d.data?.unread > 0 && <button className="btn-secondary" onClick={all}><CheckCheck size={15} /> Mark all read</button>}</>} />
-      <State f={d} empty={d.data && !items.length && <Empty title={tab === 'unread' ? 'You are all caught up' : 'No notifications'} hint="You will be notified about offers, orders and requests here." />}>
+        action={d.data?.unread > 0 && <button className="btn-secondary" onClick={all}><CheckCheck size={15} /> Mark all read</button>} />
+      {d.data && <div className="mb-5"><Tabs value={tab} onChange={setTab} items={N_TABS.map(([v, l]) => [v, l, v === 'all' ? list.length : v === 'unread' ? d.data.unread : list.filter((n) => catOf(n) === v).length])} /></div>}
+      <State f={d} empty={d.data && !items.length && <Empty title={tab === 'unread' ? 'You are all caught up' : tab === 'all' ? 'No notifications' : 'Nothing in this category'} hint="You will be notified about offers, orders and requests here." />}>
         <div className="notification-inbox panel divide-y divide-line overflow-hidden">{items.map((n) => {
           const body = (
             <div className="notification-row flex items-start gap-4 p-5">
@@ -260,14 +286,16 @@ export function Orders() {
   const d = useFetch('/orders', { status: status || undefined, page });
   const base = `/${user.role}/orders`;
   const who = user.role === 'buyer' ? 'Seller' : user.role === 'admin' ? 'Buyer → Seller' : 'Buyer';
+  const [q, setQ] = useState('');
   return (
     <>
       <PageHeader eyebrow={user.role === 'buyer' ? 'Purchases' : user.role === 'admin' ? 'Marketplace' : 'Fulfilment'} title={user.role === 'admin' ? 'All orders' : user.role === 'buyer' ? 'Orders & tracking' : 'Orders'}
         subtitle={user.role === 'buyer' ? 'Follow every order from confirmation to delivery.' : user.role === 'seller' ? 'Move orders forward and record payment status.' : 'Every order created on the platform.'} />
-      <div className="mb-5"><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={ORDER_TABS} /></div>
-      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No orders here" hint={user.role === 'buyer' ? 'Accept an offer on one of your requests to create an order.' : 'Orders appear when a buyer accepts an offer.'} />}>
+      <div className="mb-5 flex flex-wrap items-center gap-3"><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={ORDER_TABS} />
+        <div className="relative min-w-[200px] flex-1 sm:max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" /><input className="input py-2 pl-9" placeholder="Search order number or item" aria-label="Search orders" value={q} onChange={(e) => setQ(e.target.value)} /></div></div>
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No orders here" hint={user.role === 'buyer' ? 'Buy from the marketplace, or select an offer on one of your requests.' : 'Orders appear when a buyer buys from you or selects your offer.'} />}>
         <Table head={['Order', 'Item', who, 'Total', 'Payment', 'Status', 'Date']}>
-          {d.data?.items.map((o) => (
+          {d.data?.items.filter((o) => !q || `${o.orderNumber} ${o.item.title}`.toLowerCase().includes(q.toLowerCase())).map((o) => (
             <tr key={o._id}>
               <td className="td"><Link className="tnum text-[13px] font-medium text-cobalt hover:underline" to={`${base}/${o._id}`}>{o.orderNumber}</Link></td>
               <td className="td max-w-[220px]"><Link to={`${base}/${o._id}`} className="block truncate font-semibold text-heading hover:text-cobalt-700">{o.item.title}</Link><span className="text-xs text-ink-faint">Qty {o.item.quantity}</span></td>

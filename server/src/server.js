@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import app from './app.js';
 import { Product, BuyerRequest } from './models/index.js';
 import { demoUrl } from './utils/cloudinary.js';
+import { runRequestJobs } from './routes/requests.js';
 
 // One-time, idempotent: point bundled demo photos at their Cloudinary copies (CDN, survives redeploys).
 async function moveDemoImagesToCloudinary() {
@@ -21,6 +22,9 @@ mongoose.connect(env.mongoUri)
   .then(() => {
     console.log('MongoDB connected');
     moveDemoImagesToCloudinary().catch((e) => console.error('Demo image move failed:', e.message));
+    // Automatic escalation to suppliers and request expiry, checked every 10 minutes.
+    const jobs = () => runRequestJobs().catch((e) => console.error('Request jobs failed:', e.message));
+    setTimeout(jobs, 15000); setInterval(jobs, 10 * 60 * 1000);
     app.listen(env.port, () => console.log(`REQORA API running on http://localhost:${env.port}`));
   })
   .catch((e) => { console.error('MongoDB connection failed:', e.message); process.exit(1); });

@@ -9,7 +9,7 @@ import { Glyph } from '../components/Brand';
 
 function ProductForm({ product, cats, onDone }) {
   const toast = useToast();
-  const [f, setF] = useState({ name: product?.name || '', description: product?.description || '', category: product?.category?._id || '', brand: product?.brand || '', price: product?.price ?? '', stock: product?.stock ?? '', lowStockThreshold: product?.lowStockThreshold ?? 5 });
+  const [f, setF] = useState({ name: product?.name || '', description: product?.description || '', category: product?.category?._id || '', brand: product?.brand || '', price: product?.price ?? '', stock: product?.stock ?? '', lowStockThreshold: product?.lowStockThreshold ?? 5, sku: product?.sku || '', condition: product?.condition || 'new' });
   const [file, setFile] = useState(null); const [url, setUrl] = useState(''); const [busy, setBusy] = useState(false); const [preview, setPreview] = useState(product?.image ? img(product.image) : '');
   useEffect(() => { if (!file) return undefined; const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -38,7 +38,10 @@ function ProductForm({ product, cats, onDone }) {
           <Field label="Price (Rs)"><input className="input" type="number" min="0" step="any" required value={f.price} onChange={set('price')} /></Field>
           <Field label="Stock"><input className="input" type="number" min="0" step="1" required value={f.stock} onChange={set('stock')} /></Field>
           <Field label="Low stock alert at" hint="Flags the product in your studio"><input className="input" type="number" min="0" value={f.lowStockThreshold} onChange={set('lowStockThreshold')} /></Field>
+          <Field label="SKU (optional)"><input className="input" value={f.sku} onChange={set('sku')} placeholder="e.g. HP-840-G5-16" /></Field>
+          <Field label="Condition"><select className="input" value={f.condition} onChange={set('condition')}><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select></Field>
         </div>
+        {product?.approval === 'rejected' && <p className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">Rejected: {product.rejectionReason}. Saving your changes sends it for review again.</p>}
         <div className="flex justify-end gap-2 border-t border-line pt-4"><button className="btn-primary" disabled={busy}>{busy ? 'Saving...' : product ? 'Save changes' : 'Add product'}</button></div>
       </div>
     </form>
@@ -62,7 +65,8 @@ export function SellerProducts() {
   const del = async () => { setBusy(true); try { const { data } = await api.delete(`/products/${modal.p._id}`); toast(data.message); close(); } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); } };
   const items = d.data?.items || [];
   const low = items.filter((p) => p.stock > 0 && p.stock <= p.lowStockThreshold); const out = items.filter((p) => p.stock === 0);
-  const shown = (tab === 'low' ? low : tab === 'out' ? out : items).filter((p) => !q || `${p.name} ${p.brand || ''}`.toLowerCase().includes(q.toLowerCase()));
+  const review = items.filter((p) => p.approval === 'pending' || p.approval === 'rejected');
+  const shown = (tab === 'low' ? low : tab === 'out' ? out : tab === 'review' ? review : items).filter((p) => !q || `${p.name} ${p.brand || ''}`.toLowerCase().includes(q.toLowerCase()));
   const value = items.reduce((a, p) => a + p.price * p.stock, 0);
   return (
     <>
@@ -73,7 +77,7 @@ export function SellerProducts() {
             <div key={k} className="bg-surface p-5"><p className="tnum text-[10px] uppercase tracking-[.06em] text-ink-faint">{k}</p><p className={`mt-2 font-serif text-[28px] leading-none ${i === 3 && v ? 'text-brass-dark' : 'text-heading'}`}>{v}</p></div>))}
         </div>)}
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onChange={setTab} items={[['all', 'All', items.length], ['low', 'Low stock', low.length], ['out', 'Out of stock', out.length]]} />
+        <Tabs value={tab} onChange={setTab} items={[['all', 'All', items.length], ['low', 'Low stock', low.length], ['out', 'Out of stock', out.length], ['review', 'Awaiting approval', review.length]]} />
         <div className="flex items-center gap-2">
           <div className="relative"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-faint" /><input className="input w-56 py-2 pl-9" placeholder="Search catalogue" aria-label="Search catalogue" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <div className="flex rounded-lg border border-line bg-ivory-100 p-1">{[['table', Rows3], ['grid', LayoutGrid]].map(([v, I]) => <button key={v} onClick={() => setView(v)} className={`grid h-8 w-8 place-items-center rounded-md ${view === v ? 'bg-surface text-heading ' : 'text-slate'}`} aria-label={`${v} view`} aria-pressed={view === v}><I size={15} /></button>)}</div>
@@ -86,9 +90,9 @@ export function SellerProducts() {
               <tr key={p._id}>
                 <td className="td"><div className="flex items-center gap-3">
                   <span className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-ivory-200 ring-1 ring-white/5">{p.image ? <img src={img(p.image)} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-ink-faint"><Glyph name="deliver" size={18} /></span>}</span>
-                  <div className="min-w-0"><p className="max-w-[260px] truncate font-semibold text-heading">{p.name}</p>{p.brand && <p className="text-xs text-ink-faint">{p.brand}</p>}</div></div></td>
+                  <div className="min-w-0"><p className="max-w-[260px] truncate font-semibold text-heading">{p.name}</p><p className="text-xs text-ink-faint">{[p.brand, p.sku && `SKU ${p.sku}`].filter(Boolean).join(' · ')}</p></div></div></td>
                 <td className="td text-slate">{p.category?.name}</td><td className="td font-serif text-lg text-heading">{money(p.price)}</td>
-                <td className="td"><StockBar p={p} /></td><td className="td"><Badge status={p.status} /></td>
+                <td className="td"><StockBar p={p} /></td><td className="td"><div className="flex flex-col items-start gap-1"><Badge status={p.status} />{p.approval === 'pending' && <Badge tone="amber">Awaiting approval</Badge>}{p.approval === 'rejected' && <span title={p.rejectionReason}><Badge tone="red">Rejected</Badge></span>}</div></td>
                 <td className="td"><div className="flex justify-end gap-1.5"><button className="btn-secondary btn-sm" onClick={() => setModal({ type: 'form', p })}><Pencil size={13} /> Edit</button><button className="btn-danger btn-sm" onClick={() => setModal({ type: 'del', p })} aria-label={`Delete ${p.name}`}><Trash2 size={13} /></button></div></td></tr>))}
           </Table>
         ) : (

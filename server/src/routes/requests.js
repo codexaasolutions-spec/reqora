@@ -1,5 +1,7 @@
 import { Router } from 'express';
-import { BuyerRequest, Offer, SourcingOffer, Order, Product, User, Category } from '../models/index.js';
+import { BuyerRequest, Offer, SourcingOffer, Order, Product, User, Category, Review } from '../models/index.js';
+import { getSettings } from '../utils/settings.js';
+import { orderNumber as newOrderNumber } from './orders.js';
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex, notify, pushHistory } from '../utils/helpers.js';
@@ -9,8 +11,28 @@ r.use(protect);
 
 const SELLER_VISIBLE = ['open', 'offers_received'];
 const SUPPLIER_VISIBLE = ['supplier_sourcing', 'supplier_offers_received'];
-const CLOSED = ['ordered', 'completed', 'cancelled'];
+const CLOSED = ['ordered', 'completed', 'cancelled', 'expired'];
 const sid = (x) => String(x?._id || x);
+const has = (arr, id) => (arr || []).some((x) => sid(x) === sid(id));
+
+// Group size and saved/joined flags, without exposing who the other buyers are.
+function shape(doc, user, full = false) {
+  const parts = doc.participants || [];
+  const out = { ...doc, participantCount: parts.length, totalQuantity: doc.quantity + parts.reduce((s, p) => s + (p.quantity || 0), 0) };
+  if (user) {
+    out.saved = has(doc.savedBy, user._id);
+    const mine = parts.find((p) => sid(p.buyer) === sid(user._id));
+    out.joined = mine ? { quantity: mine.quantity, order: mine.order } : null;
+  }
+  if (!full) { delete out.participants; delete out.savedBy; delete out.declinedBy; if (user?.role !== 'admin' && sid(doc.buyer) !== sid(user?._id)) delete out.buyer; }
+  return out;
+}
+
+// Average review rating per seller, for offer cards and ranking.
+export async function sellerRatings(ids) {
+  const rows = await Review.aggregate([{ $match: { seller: { $in: ids } } }, { $group: { _id: '$seller', avg: { $avg: '$rating' }, count: { $sum: 1 } } }]);
+  return Object.fromEntries(rows.map((x) => [String(x._id), { avg: Math.round(x.avg * 10) / 10, count: x.count }]));
+}
 
 // ---- Buyer: create / list ----
 r.post('/', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
@@ -26,6 +48,8 @@ r.post('/', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
     doc.category = req.body.category;
   }
   doc.statusHistory = [{ status: 'open', by: req.user._id, note: 'Request submitted' }];
+  const { requestValidityDays } = await getSettings();
+  doc.expiresAt = new Date(Date.now() + (Number(requestValidityDays) || 14) * 86400000);
   const request = await BuyerRequest.create(doc);
   // Notify sellers who have an active product in the same category (simple rule-based matching).
   if (doc.category) {
@@ -44,28 +68,40 @@ r.get('/mine', allow('buyer'), wrap(async (req, res) => {
     BuyerRequest.countDocuments(filter),
   ]);
   const ids = items.map((i) => i._id);
-  const counts = await Offer.aggregate([{ $match: { request: { $in: ids }, status: 'pending' } }, { $group: { _id: '$request', n: { $sum: 1 } } }]);
-  const map = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
-  res.json({ items: items.map((i) => ({ ...i, pendingOffers: map[String(i._id)] || 0 })), total, page, pages: Math.ceil(total / limit) });
+  const group = [{ $match: { request: { $in: ids }, status: 'pending' } }, { $group: { _id: '$request', n: { $sum: 1 } } }];
+  const counts = [...await Offer.aggregate(group), ...await SourcingOffer.aggregate(group)];
+  const map = {}; counts.forEach((c) => { map[String(c._id)] = (map[String(c._id)] || 0) + c.n; });
+  res.json({ items: items.map((i) => ({ ...shape(i, req.user), pendingOffers: map[String(i._id)] || 0 })), total, page, pages: Math.ceil(total / limit) });
 }));
 
 // ---- Seller / supplier feed ----
-r.get('/feed', allow('seller', 'supplier'), wrap(async (req, res) => {
+// Buyers see the community feed (other buyers' open requests) to save or join them.
+r.get('/feed', allow('seller', 'supplier', 'buyer'), wrap(async (req, res) => {
   const { page, limit, skip } = paging(req.query);
-  const filter = { status: { $in: req.user.role === 'seller' ? SELLER_VISIBLE : SUPPLIER_VISIBLE } };
+  const role = req.user.role;
+  const filter = { status: { $in: role === 'supplier' ? SUPPLIER_VISIBLE : SELLER_VISIBLE } };
+  if (role === 'supplier') filter.declinedBy = { $ne: req.user._id };
+  if (role === 'buyer') {
+    filter.buyer = { $ne: req.user._id };
+    if (req.query.saved === 'true') { delete filter.status; filter.savedBy = req.user._id; }
+    if (req.query.joined === 'true') { delete filter.status; filter['participants.buyer'] = req.user._id; }
+  }
   if (req.query.category) filter.category = req.query.category;
   if (req.query.q) filter.$or = ['title', 'description'].map((f) => ({ [f]: new RegExp(escapeRegex(req.query.q), 'i') }));
   const [items, total] = await Promise.all([
     // Buyer identity and address are never exposed in the feed.
-    BuyerRequest.find(filter).select('-buyer -statusHistory').populate('category', 'name').sort('-createdAt').skip(skip).limit(limit).lean(),
+    BuyerRequest.find(filter).select('-statusHistory').populate('category', 'name').sort('-createdAt').skip(skip).limit(limit).lean(),
     BuyerRequest.countDocuments(filter),
   ]);
   const ids = items.map((i) => i._id);
-  const mine = req.user.role === 'seller'
+  const counts = await Offer.aggregate([{ $match: { request: { $in: ids }, status: 'pending' } }, { $group: { _id: '$request', n: { $sum: 1 } } }]);
+  const offerCount = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));
+  if (role === 'buyer') return res.json({ items: items.map((i) => ({ ...shape(i, req.user), offerCount: offerCount[String(i._id)] || 0 })), total, page, pages: Math.ceil(total / limit) });
+  const mine = role === 'seller'
     ? await Offer.find({ request: { $in: ids }, seller: req.user._id }).select('request status').lean()
     : await SourcingOffer.find({ request: { $in: ids }, supplier: req.user._id }).select('request status').lean();
   const mineMap = Object.fromEntries(mine.map((o) => [String(o.request), o.status]));
-  res.json({ items: items.map((i) => ({ ...i, myOfferStatus: mineMap[String(i._id)] || null })), total, page, pages: Math.ceil(total / limit) });
+  res.json({ items: items.map((i) => ({ ...shape(i), offerCount: offerCount[String(i._id)] || 0, myOfferStatus: mineMap[String(i._id)] || null })), total, page, pages: Math.ceil(total / limit) });
 }));
 
 // Requests this seller escalated to suppliers.
@@ -88,9 +124,18 @@ r.get('/:id', wrap(async (req, res) => {
   if (!allowed && u.role === 'supplier') {
     allowed = SUPPLIER_VISIBLE.includes(reqDoc.status) || !!(await SourcingOffer.exists({ request: reqDoc._id, supplier: u._id }));
   }
+  if (!allowed && u.role === 'buyer') {
+    allowed = SELLER_VISIBLE.includes(reqDoc.status) || has(reqDoc.savedBy, u._id) || (reqDoc.participants || []).some((p) => sid(p.buyer) === sid(u._id));
+  }
   if (!allowed) throw new ApiError(403, 'You do not have access to this request');
-  if (!isOwner && u.role !== 'admin') { reqDoc.buyer = { name: reqDoc.buyer?.name?.split(' ')[0] }; }
-  res.json({ request: reqDoc, isOwner });
+  const firstName = reqDoc.buyer?.name?.split(' ')[0];
+  const out = shape(reqDoc, u, u.role === 'admin');
+  if (!isOwner && u.role !== 'admin') { out.buyer = { name: firstName }; delete out.statusHistory; }
+  // The accepted offer's price lets group members order on the same terms.
+  if (out.joined && reqDoc.status === 'ordered' && reqDoc.acceptedOffer) {
+    out.groupOffer = await Offer.findById(reqDoc.acceptedOffer).select('price deliveryDays description seller').populate('seller', 'businessName name').lean();
+  }
+  res.json({ request: out, isOwner });
 }));
 
 r.patch('/:id', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
@@ -134,8 +179,9 @@ r.get('/:id/offers', wrap(async (req, res) => {
   if (req.user.role === 'seller') filter.seller = req.user._id;      // sellers only see their own offer
   else if (!isOwner && req.user.role !== 'admin') throw new ApiError(403, 'You do not have access to these offers');
   const offers = await Offer.find(filter).populate('seller', 'businessName name city')
-    .populate('product', 'name image stock').sort('price').lean();
-  res.json({ items: offers });
+    .populate('product', 'name image stock condition').sort('price').lean();
+  const ratings = await sellerRatings(offers.map((o) => o.seller?._id).filter(Boolean));
+  res.json({ items: offers.map((o) => ({ ...o, sellerRating: ratings[sid(o.seller)] || { avg: 0, count: 0 } })) });
 }));
 
 r.post('/:id/offers', allow('seller'), wrap(async (req, res) => {
@@ -187,6 +233,7 @@ r.get('/:id/sourcing-offers', wrap(async (req, res) => {
   const filter = { request: doc._id };
   if (req.user.role === 'supplier') filter.supplier = req.user._id;
   else if (req.user.role === 'seller') { if (sid(doc.escalation?.seller) !== sid(req.user._id)) throw new ApiError(403, 'Only the escalating seller can view sourcing offers'); }
+  else if (req.user.role === 'buyer') { if (sid(doc.buyer) !== sid(req.user._id) || doc.escalation?.seller) throw new ApiError(403, 'Not allowed'); }
   else if (req.user.role !== 'admin') throw new ApiError(403, 'Not allowed');
   const items = await SourcingOffer.find(filter).populate('supplier', 'businessName name city').sort('price').lean();
   res.json({ items });
@@ -198,14 +245,119 @@ r.post('/:id/sourcing-offers', allow('supplier'), wrap(async (req, res) => {
   if (!doc || !SUPPLIER_VISIBLE.includes(doc.status)) throw new ApiError(409, 'This request is not open for sourcing offers');
   if (await SourcingOffer.exists({ request: doc._id, supplier: req.user._id, status: 'pending' })) throw new ApiError(409, 'You already have a pending offer on this request');
   const offer = await SourcingOffer.create({
-    request: doc._id, supplier: req.user._id, seller: doc.escalation.seller,
+    request: doc._id, supplier: req.user._id, seller: doc.escalation?.seller,
     price: num(req.body.price, 'Price'), quantity: num(req.body.quantity, 'Quantity', { min: 1, integer: true }),
     deliveryDays: num(req.body.deliveryDays, 'Delivery days', { integer: true }), description: req.body.description,
   });
   if (doc.status === 'supplier_sourcing') { doc.status = 'supplier_offers_received'; pushHistory(doc, 'supplier_offers_received', req.user._id, 'Supplier offer received'); await doc.save(); }
-  await notify(doc.escalation.seller, 'sourcing_offer', `New supplier offer on "${doc.title}"`, `/seller/escalations/${doc._id}`);
+  if (doc.escalation?.seller) await notify(doc.escalation.seller, 'sourcing_offer', `New supplier offer on "${doc.title}"`, `/seller/escalations/${doc._id}`);
+  else await notify(doc.buyer, 'new_offer', `New supplier offer on "${doc.title}"`, `/buyer/requests/${doc._id}`);
   res.status(201).json({ offer });
 }));
+
+// ---- Supplier: decline an opportunity (hides it from their feed) ----
+r.post('/:id/decline', allow('supplier'), wrap(async (req, res) => {
+  const doc = await BuyerRequest.findByIdAndUpdate(req.params.id, { $addToSet: { declinedBy: req.user._id } }, { new: true });
+  if (!doc) throw new ApiError(404, 'Request not found');
+  res.json({ ok: true });
+}));
+
+// ---- Buyer: save for alerts ----
+r.post('/:id/save', allow('buyer'), wrap(async (req, res) => {
+  const doc = await BuyerRequest.findById(req.params.id).select('savedBy buyer');
+  if (!doc) throw new ApiError(404, 'Request not found');
+  const saved = has(doc.savedBy, req.user._id);
+  await BuyerRequest.updateOne({ _id: doc._id }, saved ? { $pull: { savedBy: req.user._id } } : { $addToSet: { savedBy: req.user._id } });
+  res.json({ saved: !saved });
+}));
+
+// ---- Group buying: join / leave a shared request, then order on the accepted offer's terms ----
+r.post('/:id/join', allow('buyer'), wrap(async (req, res) => {
+  const quantity = num(req.body.quantity, 'Quantity', { min: 1, integer: true });
+  const doc = await BuyerRequest.findById(req.params.id);
+  if (!doc) throw new ApiError(404, 'Request not found');
+  if (sid(doc.buyer) === sid(req.user._id)) throw new ApiError(409, 'This is your own request');
+  if (!SELLER_VISIBLE.includes(doc.status)) throw new ApiError(409, 'This request is no longer open to join');
+  if (doc.participants.some((p) => sid(p.buyer) === sid(req.user._id))) throw new ApiError(409, 'You have already joined this request');
+  doc.participants.push({ buyer: req.user._id, quantity });
+  await doc.save();
+  await notify(doc.buyer, 'request', `A buyer joined your request "${doc.title}" (+${quantity})`, `/buyer/requests/${doc._id}`);
+  res.json({ request: shape(doc.toObject(), req.user) });
+}));
+
+r.post('/:id/leave', allow('buyer'), wrap(async (req, res) => {
+  const doc = await BuyerRequest.findById(req.params.id);
+  if (!doc) throw new ApiError(404, 'Request not found');
+  const p = doc.participants.find((x) => sid(x.buyer) === sid(req.user._id));
+  if (!p) throw new ApiError(409, 'You have not joined this request');
+  if (p.order) throw new ApiError(409, 'You already placed an order for this request');
+  doc.participants = doc.participants.filter((x) => sid(x.buyer) !== sid(req.user._id));
+  await doc.save();
+  res.json({ ok: true });
+}));
+
+r.post('/:id/group-order', allow('buyer'), wrap(async (req, res) => {
+  required(req.body, ['shippingAddress']);
+  const doc = await BuyerRequest.findById(req.params.id);
+  if (!doc) throw new ApiError(404, 'Request not found');
+  const p = doc.participants.find((x) => sid(x.buyer) === sid(req.user._id));
+  if (!p) throw new ApiError(403, 'Join this request first');
+  if (p.order) throw new ApiError(409, 'You already placed an order for this request');
+  if (doc.status !== 'ordered' || !doc.acceptedOffer) throw new ApiError(409, 'No offer has been accepted for this request yet');
+  const offer = await Offer.findById(doc.acceptedOffer);
+  if (!offer) throw new ApiError(409, 'The accepted offer is no longer available');
+  let reserved = false;
+  if (offer.product) {
+    const prod = await Product.findOneAndUpdate({ _id: offer.product, status: 'active', stock: { $gte: p.quantity } }, { $inc: { stock: -p.quantity } });
+    if (!prod) throw new ApiError(409, 'The seller does not have enough stock for your quantity');
+    reserved = true;
+  }
+  try {
+    const order = await Order.create({
+      orderNumber: newOrderNumber(), kind: 'offer', buyer: req.user._id, seller: offer.seller, request: doc._id, offer: offer._id,
+      item: { title: doc.title, description: offer.description, quantity: p.quantity, unitPrice: offer.price },
+      subtotal: offer.price * p.quantity, total: offer.price * p.quantity, shippingAddress: req.body.shippingAddress,
+      statusHistory: [{ status: 'pending', by: req.user._id, note: 'Group order on the accepted offer' }],
+    });
+    p.order = order._id; await doc.save();
+    await notify(offer.seller, 'new_order', `Group order ${order.orderNumber} on "${doc.title}"`, `/seller/orders/${order._id}`);
+    res.status(201).json({ order });
+  } catch (e) {
+    if (reserved) await Product.updateOne({ _id: offer.product }, { $inc: { stock: p.quantity } });
+    throw e;
+  }
+}));
+
+// ---- Background jobs: automatic escalation and expiry (run from server.js every few minutes) ----
+export async function runRequestJobs() {
+  const { escalationHours, requestValidityDays } = await getSettings();
+  const now = Date.now();
+  const cutoff = new Date(now - (Number(escalationHours) || 48) * 3600000);
+  const stale = await BuyerRequest.find({ status: 'open', createdAt: { $lte: cutoff }, 'escalation.at': { $exists: false } }).limit(50);
+  if (stale.length) {
+    const suppliers = await User.find({ role: 'supplier', status: { $ne: 'suspended' } }).select('_id');
+    for (const doc of stale) {
+      const claimed = await BuyerRequest.findOneAndUpdate({ _id: doc._id, status: 'open' },
+        { status: 'supplier_sourcing', escalation: { auto: true, at: new Date(), note: `No seller offer within ${escalationHours} hours` } }, { new: true });
+      if (!claimed) continue;
+      pushHistory(claimed, 'supplier_sourcing', undefined, `Escalated to suppliers automatically: no seller offer within ${escalationHours} hours`);
+      await claimed.save();
+      await Promise.all(suppliers.map((s) => notify(s._id, 'sourcing_request', `New sourcing request: ${claimed.title}`, `/supplier/requests/${claimed._id}`)));
+      await notify(claimed.buyer, 'escalated', `No seller answered "${claimed.title}" in time, so suppliers have been asked to source it`, `/buyer/requests/${claimed._id}`);
+    }
+  }
+  // Requests posted before expiry dates existed get a full validity period from now, so none expire the moment this ships.
+  await BuyerRequest.updateMany({ expiresAt: { $exists: false }, status: { $nin: CLOSED } }, { expiresAt: new Date(now + (Number(requestValidityDays) || 14) * 86400000) });
+  const expired = await BuyerRequest.find({ status: { $in: [...SELLER_VISIBLE, ...SUPPLIER_VISIBLE] }, expiresAt: { $lte: new Date(now) } }).limit(50);
+  for (const doc of expired) {
+    const claimed = await BuyerRequest.findOneAndUpdate({ _id: doc._id, status: doc.status }, { status: 'expired' }, { new: true });
+    if (!claimed) continue;
+    pushHistory(claimed, 'expired', undefined, 'Request validity period ended'); await claimed.save();
+    await Offer.updateMany({ request: doc._id, status: 'pending' }, { status: 'rejected' });
+    await SourcingOffer.updateMany({ request: doc._id, status: 'pending' }, { status: 'rejected' });
+    await notify(doc.buyer, 'request', `Your request "${doc.title}" expired`, `/buyer/requests/${doc._id}`);
+  }
+}
 
 export default r;
 export { SELLER_VISIBLE, SUPPLIER_VISIBLE, CLOSED };

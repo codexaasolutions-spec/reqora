@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search } from 'lucide-react';
+import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useCart } from '../context/CartContext';
 import api from '../lib/api';
 import { Logo } from './Brand';
 import { RouteTransition, usePresence } from './Motion';
@@ -13,9 +14,9 @@ const ROLES = {
     name: 'Buyer Portal', accent: 'bg-cobalt', dot: 'bg-cobalt-300',
     groups: [
       ['Workspace', [['/buyer', 'Overview', LayoutDashboard, true]]],
-      ['Sourcing', [['/buyer/requests/new', 'Create request', FilePlus2, true], ['/buyer/requests', 'My requests', FileText]]],
-      ['Purchases', [['/buyer/orders', 'Orders & tracking', ShoppingBag]]],
-      ['Account', [['/buyer/notifications', 'Notifications', Bell], ['/buyer/profile', 'Profile & settings', User]]],
+      ['Sourcing', [['/buyer/requests/new', 'Create request', FilePlus2, true], ['/buyer/requests', 'My requests', FileText], ['/buyer/community', 'Community requests', Users]]],
+      ['Purchases', [['/products', 'Shop products', Store], ['/cart', 'Cart', ShoppingCart], ['/buyer/orders', 'Orders & tracking', ShoppingBag]]],
+      ['Account', [['/buyer/messages', 'Messages', MessageSquare], ['/buyer/notifications', 'Notifications', Bell], ['/buyer/profile', 'Profile & settings', User]]],
     ],
     cta: ['/buyer/requests/new', 'New request'],
   },
@@ -24,9 +25,9 @@ const ROLES = {
     groups: [
       ['Studio', [['/seller', 'Overview', LayoutDashboard, true]]],
       ['Catalogue', [['/seller/products', 'Products & inventory', Package]]],
-      ['Demand', [['/seller/requests', 'Buyer requests', Inbox], ['/seller/offers', 'My offers', Tag], ['/seller/escalations', 'Supplier sourcing', Handshake]]],
-      ['Fulfilment', [['/seller/orders', 'Orders', ShoppingBag]]],
-      ['Account', [['/seller/notifications', 'Notifications', Bell], ['/seller/profile', 'Business profile', Store]]],
+      ['Demand', [['/seller/requests', 'Matching requests', Inbox], ['/seller/offers', 'My offers', Tag], ['/seller/escalations', 'Supplier sourcing', Handshake], ['/seller/insights', 'Sales & insights', BarChart3]]],
+      ['Fulfilment', [['/seller/orders', 'Orders', ShoppingBag], ['/seller/reviews', 'Reviews', Star], ['/seller/payouts', 'Earnings & payouts', Wallet]]],
+      ['Account', [['/seller/messages', 'Messages', MessageSquare], ['/seller/notifications', 'Notifications', Bell], ['/seller/profile', 'Business profile', Store]]],
     ],
     cta: ['/seller/products', 'Manage catalogue'],
   },
@@ -34,8 +35,9 @@ const ROLES = {
     name: 'Supplier Hub', accent: 'bg-emerald-600', dot: 'bg-emerald-500',
     groups: [
       ['Hub', [['/supplier', 'Overview', LayoutDashboard, true]]],
-      ['Sourcing', [['/supplier/requests', 'Opportunities', Inbox], ['/supplier/offers', 'My offers', Tag, true, ''], ['/supplier/offers?tab=accepted', 'Accepted work', CheckCircle2, true, 'tab=accepted']]],
-      ['Account', [['/supplier/notifications', 'Notifications', Bell], ['/supplier/profile', 'Profile & settings', Store]]],
+      ['Sourcing', [['/supplier/requests', 'Escalated requests', Inbox], ['/supplier/offers', 'My offers', Tag, true, ''], ['/supplier/offers?tab=accepted', 'Accepted work', CheckCircle2, true, 'tab=accepted']]],
+      ['Fulfilment', [['/supplier/orders', 'Orders', ShoppingBag], ['/supplier/payouts', 'Earnings & payouts', Wallet]]],
+      ['Account', [['/supplier/messages', 'Messages', MessageSquare], ['/supplier/notifications', 'Notifications', Bell], ['/supplier/profile', 'Profile & settings', Store]]],
     ],
     cta: ['/supplier/requests', 'Find opportunities'],
   },
@@ -44,7 +46,9 @@ const ROLES = {
     groups: [
       ['Command', [['/admin', 'Overview', LayoutDashboard, true]]],
       ['People', [['/admin/users', 'All users', Users, true, ''], ['/admin/users?role=buyer', 'Buyers', UserRound, true, 'role=buyer'], ['/admin/users?role=seller', 'Sellers', Building2, true, 'role=seller'], ['/admin/users?role=supplier', 'Suppliers', Factory, true, 'role=supplier']]],
-      ['Marketplace', [['/admin/products', 'Products', Package], ['/admin/categories', 'Categories', Layers], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes]]],
+      ['Verification', [['/admin/users?status=pending', 'Seller & supplier verification', ShieldCheck, true, 'status=pending'], ['/admin/products?approval=pending', 'Product approvals', CheckCircle2, true, 'approval=pending']]],
+      ['Marketplace', [['/admin/products', 'Products', Package, true, ''], ['/admin/categories', 'Categories', Layers], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes], ['/admin/payouts', 'Payouts', Wallet]]],
+      ['Trust & safety', [['/admin/flags', 'Flagged activity', Flag], ['/admin/disputes', 'Disputes', Scale]]],
       ['System', [['/admin/notifications', 'Notifications', Bell], ['/admin/settings', 'Platform settings', Settings]]],
     ],
   },
@@ -63,12 +67,16 @@ export default function Layout() {
   const [menu, setMenu] = useState(false);
   const [drawerMounted, drawerState] = usePresence(open, 260);
   const [menuMounted, menuState] = usePresence(menu, 140);
-  const [unread, setUnread] = useState(0);
+  const [unread, setUnread] = useState(0); const [chatUnread, setChatUnread] = useState(0);
+  const cart = useCart();
   const menuRef = useRef(null);
   const R = ROLES[user.role];
 
   useEffect(() => {
-    const load = () => api.get('/notifications', { silent: true }).then((r) => setUnread(r.data.unread)).catch(() => {});
+    const load = () => {
+      api.get('/notifications', { silent: true }).then((r) => setUnread(r.data.unread)).catch(() => {});
+      if (user.role !== 'admin') api.get('/chats/unread', { silent: true }).then((r) => setChatUnread(r.data.unread)).catch(() => {});
+    };
     load(); const t = setInterval(load, 30000); return () => clearInterval(t);
   }, [loc.pathname]);
   useEffect(() => { setOpen(false); setMenu(false); }, [loc.pathname, loc.search]);
@@ -98,6 +106,8 @@ export default function Layout() {
                     className={`group flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${on ? 'bg-cobalt-50 text-heading ring-1 ring-inset ring-cobalt/20' : 'text-slate hover:bg-surface hover:text-heading'}`}>
                     <Icon size={16} className={on ? 'text-cobalt-300' : 'text-ink-faint group-hover:text-slate'} /><span className="flex-1">{text}</span>
                     {text === 'Notifications' && unread > 0 && <span className="tnum rounded-md bg-cobalt px-1.5 py-px text-[11px] font-medium text-white">{unread}</span>}
+                    {text === 'Messages' && chatUnread > 0 && <span className="tnum rounded-md bg-cobalt px-1.5 py-px text-[11px] font-medium text-white">{chatUnread}</span>}
+                    {text === 'Cart' && cart.count > 0 && <span className="tnum rounded-md bg-surface-3 px-1.5 py-px text-[11px] font-medium text-heading">{cart.count}</span>}
                   </Link>
                 );
               })}
@@ -136,6 +146,8 @@ export default function Layout() {
           </div>
           {user.status === 'pending' && <span className="hidden rounded-md bg-brass-light px-2.5 py-1 text-xs font-medium text-brass-dark sm:inline">Pending verification</span>}
           {user.role !== 'admin' && <Link to="/products" className="btn-ghost hidden md:inline-flex"><Search size={15} /> Marketplace</Link>}
+          {user.role === 'buyer' && <Link to="/cart" className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{cart.count}</span>}</Link>}
+          {user.role !== 'admin' && <Link to={`/${user.role}/messages`} className="relative hidden h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong sm:grid" aria-label={`Messages${chatUnread ? `, ${chatUnread} unread` : ''}`}><MessageSquare size={17} />{chatUnread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{chatUnread}</span>}</Link>}
           <Link to={`/${user.role}/notifications`} className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
             <Bell size={17} />{unread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{unread}</span>}
           </Link>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Pencil, Trash2, Power, ShieldCheck, Ban, RotateCcw, ImagePlus } from 'lucide-react';
+import { Search, Plus, Pencil, Trash2, Power, ShieldCheck, Ban, RotateCcw, ImagePlus, Check, X } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
@@ -55,14 +55,19 @@ export function AdminUsers() {
 
 export function AdminProducts() {
   const toast = useToast();
-  const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
-  const d = useFetch('/admin/products', { q: q || undefined, status: status || undefined, page });
+  const [sp] = useSearchParams();
+  const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [approval, setApproval] = useState(sp.get('approval') || ''); const [page, setPage] = useState(1);
+  const d = useFetch('/admin/products', { q: q || undefined, status: status || undefined, approval: approval || undefined, page });
+  const [rej, setRej] = useState(null);
+  useEffect(() => { setApproval(sp.get('approval') || ''); setPage(1); }, [sp]);
+  const decide = async (p, ok, reason) => { try { await api.patch(`/admin/products/${p._id}/approval`, { approval: ok ? 'approved' : 'rejected', reason }); toast(ok ? 'Product approved' : 'Product rejected'); setRej(null); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   const set = async (p, s) => { try { await api.patch(`/admin/products/${p._id}/status`, { status: s }); toast(`Product ${s}`); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   const [pic, setPic] = useState(null);
   const savePic = async () => { try { await api.patch(`/admin/products/${pic.p._id}/image`, { imageUrl: pic.url.trim() }); toast('Image updated'); setPic(null); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   return (
     <>
-      <PageHeader eyebrow="Marketplace" title="Product management" subtitle="Review listings and suspend any that break marketplace rules." />
+      <PageHeader eyebrow="Marketplace" title="Product management" subtitle="Approve new listings, and suspend any that break marketplace rules." />
+      <div className="mb-3"><Tabs value={approval} onChange={(v) => { setApproval(v); setPage(1); }} items={[['', 'All listings'], ['pending', 'Awaiting approval'], ['approved', 'Approved'], ['rejected', 'Rejected']]} /></div>
       <Toolbar><Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); }} items={[['', 'All'], ['active', 'Active'], ['suspended', 'Suspended'], ['archived', 'Archived']]} /><SearchBox value={q} onChange={(v) => { setQ(v); setPage(1); }} placeholder="Search products" /></Toolbar>
       <State f={d} empty={d.data && !d.data.items.length && <Empty title="No products found" />}>
         <Table head={['Product', 'Seller', 'Category', 'Price', 'Stock', 'Status', '']}>
@@ -70,11 +75,15 @@ export function AdminProducts() {
             <tr key={p._id}>
               <td className="td"><div className="flex items-center gap-3"><span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-ivory-200 ring-1 ring-white/5">{p.image ? <img src={img(p.image)} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-ink-faint"><Glyph name="deliver" size={16} /></span>}</span>
                 <Link to={`/products/${p._id}`} className="max-w-[240px] truncate font-semibold text-heading hover:text-cobalt-700">{p.name}</Link></div></td>
-              <td className="td text-slate">{p.seller?.businessName || p.seller?.name}</td><td className="td text-slate">{p.category?.name}</td><td className="td font-serif text-lg text-heading">{money(p.price)}</td><td className="td">{p.stock}</td><td className="td"><Badge status={p.status} /></td>
-              <td className="td"><div className="flex justify-end gap-2"><button className="btn-secondary btn-sm" onClick={() => setPic({ p, url: p.image?.startsWith('http') ? p.image : '' })}><ImagePlus size={13} /> Image URL</button>{p.status === 'active' && <button className="btn-danger btn-sm" onClick={() => set(p, 'suspended')}><Ban size={13} /> Suspend</button>}{p.status === 'suspended' && <button className="btn-secondary btn-sm" onClick={() => set(p, 'active')}><RotateCcw size={13} /> Reinstate</button>}</div></td></tr>))}
+              <td className="td text-slate">{p.seller?.businessName || p.seller?.name}</td><td className="td text-slate">{p.category?.name}</td><td className="td font-serif text-lg text-heading">{money(p.price)}</td><td className="td">{p.stock}</td><td className="td"><div className="flex flex-col items-start gap-1"><Badge status={p.status} />{p.approval === 'pending' && <Badge tone="amber">Awaiting approval</Badge>}{p.approval === 'rejected' && <span title={p.rejectionReason}><Badge tone="red">Rejected</Badge></span>}</div></td>
+              <td className="td"><div className="flex justify-end gap-2">{p.approval === 'pending' && <><button className="btn-primary btn-sm" onClick={() => decide(p, true)}><Check size={13} /> Approve</button><button className="btn-danger btn-sm" onClick={() => setRej({ p, reason: '' })}><X size={13} /> Reject</button></>}<button className="btn-secondary btn-sm" onClick={() => setPic({ p, url: p.image?.startsWith('http') ? p.image : '' })}><ImagePlus size={13} /> Image URL</button>{p.status === 'active' && <button className="btn-danger btn-sm" onClick={() => set(p, 'suspended')}><Ban size={13} /> Suspend</button>}{p.status === 'suspended' && <button className="btn-secondary btn-sm" onClick={() => set(p, 'active')}><RotateCcw size={13} /> Reinstate</button>}</div></td></tr>))}
         </Table>
         <Pager page={page} pages={d.data?.pages} onChange={setPage} />
       </State>
+      {rej && <Modal title={`Reject "${rej.p.name}"`} onClose={() => setRej(null)}>
+        <Field label="Reason (the seller sees this)"><textarea className="input" rows={3} value={rej.reason} onChange={(e) => setRej({ ...rej, reason: e.target.value })} placeholder="e.g. Photos do not show the actual product" /></Field>
+        <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setRej(null)}>Cancel</button><button className="btn bg-rose-600 text-white hover:bg-rose-700" disabled={!rej.reason.trim()} onClick={() => decide(rej.p, false, rej.reason)}>Reject listing</button></div>
+      </Modal>}
       {pic && <Modal title={`Image for ${pic.p.name}`} onClose={() => setPic(null)}>
         <Field label="Image URL" hint="https:// link, e.g. from Cloudinary"><input className="input" type="url" autoFocus placeholder="https://res.cloudinary.com/..." value={pic.url} onChange={(e) => setPic({ ...pic, url: e.target.value })} /></Field>
         {pic.url.trim().startsWith('https://') && <img src={img(pic.url.trim(), 600)} alt="" className="mt-4 aspect-square w-40 rounded-xl object-cover ring-1 ring-line" />}
@@ -158,12 +167,13 @@ export function AdminSettings() {
   const toast = useToast();
   const d = useFetch('/admin/settings'); const [f, setF] = useState(null);
   useEffect(() => { if (d.data) setF(d.data.settings); }, [d.data]);
-  const save = async (e) => { e.preventDefault(); try { await api.put('/admin/settings', { ...f, commissionRate: Number(f.commissionRate) }); toast('Settings saved'); } catch (x) { toast(errMsg(x), 'error'); } };
+  const [ask, setAsk] = useState(false);
+  const save = async (e) => { e?.preventDefault(); setAsk(false); try { await api.put('/admin/settings', { ...f, commissionRate: Number(f.commissionRate), deliveryFee: Number(f.deliveryFee), requestValidityDays: Number(f.requestValidityDays), escalationHours: Number(f.escalationHours) }); toast('Settings saved'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   return (
     <>
       <PageHeader eyebrow="System" title="Platform settings" subtitle="Identity, commercial terms and onboarding rules for the whole marketplace." />
       <State f={d}>{f && (
-        <form onSubmit={save} className="max-w-3xl space-y-6">
+        <form onSubmit={(e) => { e.preventDefault(); setAsk(true); }} className="max-w-3xl space-y-6">
           <Section title="Identity">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Platform name"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
@@ -171,7 +181,23 @@ export function AdminSettings() {
             </div>
           </Section>
           <Section title="Commercial">
-            <Field label="Commission rate (%)" hint="Informational. Commission is not charged automatically."><input className="input max-w-[200px]" type="number" min="0" max="100" value={f.commissionRate} onChange={(e) => setF({ ...f, commissionRate: e.target.value })} /></Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Commission rate (%)" hint="Deducted from completed orders in seller and supplier earnings."><input className="input" type="number" min="0" max="100" value={f.commissionRate} onChange={(e) => setF({ ...f, commissionRate: e.target.value })} /></Field>
+              <Field label="Delivery fee per seller (Rs)" hint="Added to catalogue orders at checkout."><input className="input" type="number" min="0" value={f.deliveryFee} onChange={(e) => setF({ ...f, deliveryFee: e.target.value })} /></Field>
+            </div>
+          </Section>
+          <Section title="Requests & escalation">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Request validity (days)" hint="Open requests expire after this."><input className="input" type="number" min="1" max="365" value={f.requestValidityDays} onChange={(e) => setF({ ...f, requestValidityDays: e.target.value })} /></Field>
+              <Field label="Escalate to suppliers after (hours)" hint="Requests with no seller offer go to suppliers automatically."><input className="input" type="number" min="1" max="720" value={f.escalationHours} onChange={(e) => setF({ ...f, escalationHours: e.target.value })} /></Field>
+            </div>
+          </Section>
+          <Section title="Listings">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span><span className="block text-sm font-semibold text-heading">Require admin approval for new products</span><span className="mt-1 block text-xs text-slate">New listings stay hidden from the catalogue until approved on the Products page.</span></span>
+              <span className="relative mt-1 inline-flex shrink-0"><input type="checkbox" className="peer sr-only" checked={!!f.requireProductApproval} onChange={(e) => setF({ ...f, requireProductApproval: e.target.checked })} />
+                <span className="h-6 w-11 rounded-full bg-line-strong transition peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition peer-checked:translate-x-5" /></span>
+            </label>
           </Section>
           <Section title="Onboarding">
             <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -182,6 +208,7 @@ export function AdminSettings() {
           </Section>
           <div className="flex justify-end"><button className="btn-primary px-6">Save settings</button></div>
         </form>)}
+        {ask && <Confirm title="Save platform settings?" message="Changes apply to the whole marketplace immediately: commission, delivery fees, request expiry and escalation timing." confirmLabel="Save" onClose={() => setAsk(false)} onConfirm={() => save()} />}
       </State>
     </>
   );

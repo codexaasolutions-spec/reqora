@@ -39,7 +39,7 @@ export function Login() {
     e.preventDefault(); setErr(''); setBusy(true);
     try {
       const u = await login(f.email, f.password);
-      const from = loc.state?.from; nav(from && from.startsWith(`/${u.role}`) ? from : `/${u.role}`);
+      const from = loc.state?.from; const back = from && (from.startsWith(`/${u.role}`) || (u.role === 'buyer' && (from === '/checkout' || from === '/cart' || from.startsWith('/products/')))); nav(back ? from : `/${u.role}`);
     } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   };
   return (

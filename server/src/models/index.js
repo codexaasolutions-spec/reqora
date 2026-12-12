@@ -7,7 +7,7 @@ const historySchema = new Schema({
   status: String, at: { type: Date, default: Date.now }, by: oid('User'), note: String,
 }, { _id: false });
 
-export const REQUEST_STATUSES = ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received', 'ordered', 'completed', 'cancelled'];
+export const REQUEST_STATUSES = ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received', 'ordered', 'completed', 'cancelled', 'expired'];
 export const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'completed', 'cancelled'];
 
 const userSchema = new Schema({
@@ -41,7 +41,13 @@ const productSchema = new Schema({
   stock: { type: Number, required: true, min: 0, default: 0 },
   lowStockThreshold: { type: Number, default: 5, min: 0 },
   image: String,
+  sku: { type: String, trim: true, maxlength: 60 },
+  condition: { type: String, enum: ['new', 'used', 'refurbished'], default: 'new' },
   status: { type: String, enum: ['active', 'archived', 'suspended'], default: 'active', index: true },
+  // Listing review by an admin. Products created before approvals existed have no value and count as approved.
+  approval: { type: String, enum: ['pending', 'approved', 'rejected'], index: true },
+  rejectionReason: String,
+  rating: { avg: { type: Number, default: 0 }, count: { type: Number, default: 0 } },
 }, opts);
 productSchema.index({ name: 'text', description: 'text', brand: 'text' });
 
@@ -59,8 +65,13 @@ const requestSchema = new Schema({
   acceptedOffer: oid('Offer'),
   order: oid('Order'),
   escalation: {
-    seller: oid('User'), note: String, at: Date,
+    seller: oid('User'), note: String, at: Date, auto: Boolean,
   },
+  expiresAt: Date,
+  // Group buying: other buyers who join with their own quantity; each places and pays for their own order.
+  participants: [new Schema({ buyer: oid('User'), quantity: { type: Number, min: 1 }, at: { type: Date, default: Date.now }, order: oid('Order') }, { _id: false })],
+  savedBy: [oid('User')],
+  declinedBy: [oid('User')],
 }, opts);
 requestSchema.index({ title: 'text', description: 'text' });
 
@@ -80,7 +91,7 @@ offerSchema.index({ request: 1, seller: 1 }, { unique: true, partialFilterExpres
 const sourcingOfferSchema = new Schema({
   request: oid('BuyerRequest', { required: true, index: true }),
   supplier: oid('User', { required: true, index: true }),
-  seller: oid('User', { required: true, index: true }),   // seller who escalated
+  seller: oid('User', { index: true }),   // seller who escalated (empty when the request escalated automatically)
   price: { type: Number, required: true, min: 0 },
   quantity: { type: Number, required: true, min: 1 },
   deliveryDays: { type: Number, required: true, min: 0 },
@@ -94,11 +105,20 @@ const orderSchema = new Schema({
   orderNumber: { type: String, unique: true, index: true },
   buyer: oid('User', { required: true, index: true }),
   seller: oid('User', { required: true, index: true }),
-  request: oid('BuyerRequest', { required: true }),
-  offer: oid('Offer', { required: true }),
-  // Immutable snapshot of what was accepted.
+  // offer = accepted seller offer, sourcing = accepted supplier offer, product = bought from the catalogue.
+  kind: { type: String, enum: ['offer', 'sourcing', 'product'], default: 'offer' },
+  request: oid('BuyerRequest'),
+  offer: oid('Offer'),
+  sourcingOffer: oid('SourcingOffer'),
+  // Immutable snapshot of what was bought.
   item: { title: String, description: String, quantity: Number, unitPrice: Number },
+  items: [new Schema({ product: oid('Product'), title: String, image: String, quantity: Number, unitPrice: Number, reviewed: { type: Boolean, default: false } }, { _id: false })],
+  subtotal: Number,
+  deliveryFee: { type: Number, default: 0 },
   total: { type: Number, required: true },
+  paymentMethod: { type: String, enum: ['cod', 'jazzcash', 'easypaisa', 'card'], default: 'cod' },
+  commission: Number,
+  reviewed: { type: Boolean, default: false },
   shippingAddress: String,
   status: { type: String, enum: ORDER_STATUSES, default: 'pending', index: true },
   // No payment gateway is connected: seller records payment manually (e.g. cash on delivery / bank transfer).
@@ -111,6 +131,46 @@ const notificationSchema = new Schema({
   user: oid('User', { required: true, index: true }),
   type: String, message: { type: String, required: true }, link: String,
   read: { type: Boolean, default: false },
+}, opts);
+
+const reviewSchema = new Schema({
+  product: oid('Product', { index: true }), seller: oid('User', { required: true, index: true }), buyer: oid('User', { required: true }),
+  order: oid('Order', { required: true }),
+  rating: { type: Number, required: true, min: 1, max: 5 }, comment: { type: String, trim: true, maxlength: 2000 },
+  sellerReply: { type: String, trim: true, maxlength: 1000 },
+}, opts);
+reviewSchema.index({ order: 1, product: 1 }, { unique: true });
+
+const conversationSchema = new Schema({
+  participants: [oid('User', { index: true })],
+  // What the chat is about: a product, an offer, a supplier offer or an order.
+  context: { kind: { type: String, enum: ['product', 'offer', 'sourcing', 'order'] }, ref: Schema.Types.ObjectId, title: String, link: String },
+  lastText: String, lastAt: { type: Date, default: Date.now, index: true },
+}, opts);
+conversationSchema.index({ participants: 1, 'context.kind': 1, 'context.ref': 1 });
+const messageSchema = new Schema({
+  conversation: oid('Conversation', { required: true, index: true }), sender: oid('User', { required: true }),
+  text: { type: String, trim: true, maxlength: 4000 }, image: String, read: { type: Boolean, default: false },
+}, opts);
+
+const disputeSchema = new Schema({
+  order: oid('Order', { required: true, unique: true }), buyer: oid('User', { required: true, index: true }), seller: oid('User', { required: true, index: true }),
+  reason: { type: String, required: true, trim: true, maxlength: 200 },
+  status: { type: String, enum: ['open', 'under_review', 'resolved_buyer', 'resolved_seller', 'closed'], default: 'open', index: true },
+  entries: [new Schema({ by: oid('User'), role: String, text: String, image: String, at: { type: Date, default: Date.now } }, { _id: false })],
+  resolution: String,
+}, opts);
+
+const reportSchema = new Schema({
+  targetType: { type: String, enum: ['request', 'product', 'user', 'order'], required: true }, target: { type: Schema.Types.ObjectId, required: true },
+  targetTitle: String, reporter: oid('User'), source: { type: String, enum: ['user', 'system'], default: 'user' },
+  reason: { type: String, required: true, trim: true, maxlength: 200 }, details: { type: String, trim: true, maxlength: 2000 },
+  status: { type: String, enum: ['open', 'actioned', 'dismissed'], default: 'open', index: true }, note: String,
+}, opts);
+
+const payoutSchema = new Schema({
+  seller: oid('User', { required: true, index: true }), amount: { type: Number, required: true, min: 1 },
+  status: { type: String, enum: ['requested', 'paid', 'rejected'], default: 'requested', index: true }, note: String, paidAt: Date,
 }, opts);
 
 const settingSchema = new Schema({ key: { type: String, unique: true }, value: Schema.Types.Mixed }, opts);
@@ -127,3 +187,9 @@ export const Order = m('Order', orderSchema);
 export const Notification = m('Notification', notificationSchema);
 export const Setting = m('Setting', settingSchema);
 export const AuditLog = m('AuditLog', auditSchema);
+export const Review = m('Review', reviewSchema);
+export const Conversation = m('Conversation', conversationSchema);
+export const Message = m('Message', messageSchema);
+export const Dispute = m('Dispute', disputeSchema);
+export const Report = m('Report', reportSchema);
+export const Payout = m('Payout', payoutSchema);

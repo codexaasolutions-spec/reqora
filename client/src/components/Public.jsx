@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, ArrowRight, Search } from 'lucide-react';
+import { Menu, X, ArrowRight, Search, ShoppingCart } from 'lucide-react';
+import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
 import { Magnetic, RouteTransition, usePresence } from './Motion';
@@ -22,6 +23,7 @@ export function PublicLayout() {
   const [menuMounted, menuState] = usePresence(open, 260);
   const [scrolled, setScrolled] = useState(false);
   const home = user ? `/${user.role}` : '/login';
+  const cart = useCart(); const showCart = !user || user.role === 'buyer';
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
     const on = () => setScrolled(window.scrollY > 8);
@@ -39,11 +41,12 @@ export function PublicLayout() {
             {LINKS.map(([to, t]) => <NavLink key={to} to={to} className={({ isActive }) => `lux-nav ${isActive ? 'is-active' : ''}`}>{t}</NavLink>)}
           </nav>
           <div className="ml-auto hidden w-full max-w-[260px] md:block"><MarketplaceSearch /></div>
+          {showCart && <Link to="/cart" className="relative ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line text-heading md:ml-0" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white">{cart.count}</span>}</Link>}
           <div className="hidden shrink-0 items-center gap-5 lg:flex">
             {user ? <Link to={home} className="lux-btn-dark">Workspace <ArrowRight size={15} /></Link>
               : <><Link to="/login" className="lux-nav">Sign in</Link><Magnetic><Link to="/register" className="lux-btn-dark">Get started</Link></Magnetic></>}
           </div>
-          <button className="ml-auto grid h-10 w-10 place-items-center rounded-full border border-line text-heading md:ml-0 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
+          <button className={`${showCart ? '' : 'ml-auto md:ml-0'} grid h-10 w-10 place-items-center rounded-full border border-line text-heading lg:hidden`} onClick={() => setOpen(true)} aria-label="Open menu"><Menu size={18} /></button>
         </div>
       </header>
 

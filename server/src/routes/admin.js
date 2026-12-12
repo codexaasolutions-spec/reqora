@@ -1,8 +1,8 @@
 import { Router } from 'express';
-import { User, Category, Product, BuyerRequest, Offer, Order, Setting, AuditLog } from '../models/index.js';
+import { User, Category, Product, BuyerRequest, Offer, Order, Setting, AuditLog, Dispute, Report, Payout, SourcingOffer } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, paging, escapeRegex, notify, audit } from '../utils/helpers.js';
-import { getSettings } from '../utils/settings.js';
+import { getSettings, SETTING_KEYS } from '../utils/settings.js';
 import { pickImage, removeUpload } from '../middleware/upload.js';
 
 const r = Router();
@@ -57,6 +57,7 @@ r.delete('/categories/:id', wrap(async (req, res) => {
 r.get('/products', wrap(async (req, res) => {
   const { page, limit, skip } = paging(req.query, 15);
   const f = {}; if (req.query.status) f.status = req.query.status;
+  if (req.query.approval === 'approved') f.approval = { $nin: ['pending', 'rejected'] }; else if (req.query.approval) f.approval = req.query.approval;
   if (req.query.q) f.name = new RegExp(escapeRegex(req.query.q), 'i');
   const [items, total] = await Promise.all([Product.find(f).populate('seller', 'businessName name').populate('category', 'name').sort('-createdAt').skip(skip).limit(limit).lean(), Product.countDocuments(f)]);
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
@@ -67,6 +68,18 @@ r.patch('/products/:id/status', wrap(async (req, res) => {
   if (!p) throw new ApiError(404, 'Product not found');
   await audit(req.user._id, 'product.status', String(p._id), { status: p.status });
   await notify(p.seller, 'product', `Your product "${p.name}" was ${p.status === 'active' ? 'reinstated' : 'suspended by an admin'}`, '/seller/products');
+  res.json({ product: p });
+}));
+
+// Listing approvals: approve, or reject with a reason the seller sees.
+r.patch('/products/:id/approval', wrap(async (req, res) => {
+  const { approval, reason } = req.body;
+  if (!['approved', 'rejected'].includes(approval)) throw new ApiError(400, 'Approval must be approved or rejected');
+  if (approval === 'rejected' && !String(reason || '').trim()) throw new ApiError(400, 'Give a reason for the rejection');
+  const p = await Product.findByIdAndUpdate(req.params.id, { approval, rejectionReason: approval === 'rejected' ? reason : undefined }, { new: true });
+  if (!p) throw new ApiError(404, 'Product not found');
+  await audit(req.user._id, 'product.approval', String(p._id), { approval, reason });
+  await notify(p.seller, 'product', approval === 'approved' ? `"${p.name}" was approved and is now live` : `"${p.name}" was rejected: ${reason}`, '/seller/products');
   res.json({ product: p });
 }));
 
@@ -111,10 +124,74 @@ r.get('/orders', wrap(async (req, res) => {
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
 }));
 
+// Disputes
+r.get('/disputes', wrap(async (req, res) => {
+  const f = {}; if (req.query.status) f.status = req.query.status;
+  const items = await Dispute.find(f).populate('order', 'orderNumber total status item.title paymentStatus').populate('buyer', 'name email').populate('seller', 'businessName name email').populate('entries.by', 'name businessName').sort('-createdAt').limit(100).lean();
+  res.json({ items });
+}));
+r.patch('/disputes/:id', wrap(async (req, res) => {
+  const { status, resolution } = req.body;
+  if (!['under_review', 'resolved_buyer', 'resolved_seller', 'closed'].includes(status)) throw new ApiError(400, 'Invalid dispute status');
+  if (status !== 'under_review' && !String(resolution || '').trim()) throw new ApiError(400, 'Write the resolution so both parties understand the decision');
+  const d = await Dispute.findById(req.params.id).populate('order');
+  if (!d) throw new ApiError(404, 'Dispute not found');
+  d.status = status; if (resolution) d.resolution = resolution;
+  d.entries.push({ by: req.user._id, role: 'admin', text: resolution ? `Decision: ${resolution}` : 'Case is under review' });
+  await d.save();
+  // Deciding for the buyer records a refund on the order; the money itself moves outside the platform.
+  if (status === 'resolved_buyer' && d.order) await Order.updateOne({ _id: d.order._id }, { paymentStatus: 'refunded' });
+  await audit(req.user._id, 'dispute.update', String(d._id), { status, resolution });
+  const msg = `Dispute on order ${d.order?.orderNumber}: ${status.replace(/_/g, ' ')}`;
+  await notify(d.buyer, 'dispute', msg, `/buyer/orders/${d.order?._id}`);
+  await notify(d.seller, 'dispute', msg, null);
+  res.json({ dispute: d });
+}));
+
+// Flags: user reports and system-generated flags. A flag is not a confirmed violation until an admin acts on it.
+r.get('/reports', wrap(async (req, res) => {
+  const f = {}; if (req.query.status) f.status = req.query.status; if (req.query.source) f.source = req.query.source;
+  const items = await Report.find(f).populate('reporter', 'name role').sort('-createdAt').limit(200).lean();
+  res.json({ items });
+}));
+r.patch('/reports/:id', wrap(async (req, res) => {
+  const { status, note, enforce } = req.body;
+  if (!['actioned', 'dismissed', 'open'].includes(status)) throw new ApiError(400, 'Invalid status');
+  const rep = await Report.findById(req.params.id);
+  if (!rep) throw new ApiError(404, 'Report not found');
+  if (enforce && status === 'actioned') {
+    if (rep.targetType === 'product') await Product.updateOne({ _id: rep.target }, { status: 'suspended' });
+    if (rep.targetType === 'user') await User.updateOne({ _id: rep.target, role: { $ne: 'admin' } }, { status: 'suspended' });
+    if (rep.targetType === 'request') {
+      const d = await BuyerRequest.findOneAndUpdate({ _id: rep.target, status: { $nin: ['ordered', 'completed', 'cancelled'] } }, { status: 'cancelled', $push: { statusHistory: { status: 'cancelled', by: req.user._id, note: 'Removed by an administrator after a report' } } });
+      if (d) { await Offer.updateMany({ request: d._id, status: 'pending' }, { status: 'rejected' }); await SourcingOffer.updateMany({ request: d._id, status: 'pending' }, { status: 'rejected' }); }
+    }
+  }
+  rep.status = status; rep.note = note; await rep.save();
+  await audit(req.user._id, 'report.update', String(rep._id), { status, enforce: !!enforce });
+  res.json({ report: rep });
+}));
+
+// Payout requests from sellers and suppliers
+r.get('/payouts', wrap(async (req, res) => {
+  const f = {}; if (req.query.status) f.status = req.query.status;
+  res.json({ items: await Payout.find(f).populate('seller', 'businessName name email role').sort('-createdAt').limit(200).lean() });
+}));
+r.patch('/payouts/:id', wrap(async (req, res) => {
+  if (!['paid', 'rejected'].includes(req.body.status)) throw new ApiError(400, 'Status must be paid or rejected');
+  const p = await Payout.findOneAndUpdate({ _id: req.params.id, status: 'requested' }, { status: req.body.status, note: req.body.note, ...(req.body.status === 'paid' && { paidAt: new Date() }) }, { new: true });
+  if (!p) throw new ApiError(409, 'This payout was already processed');
+  await audit(req.user._id, 'payout.update', String(p._id), { status: p.status });
+  await notify(p.seller, 'payout', `Your payout of Rs ${p.amount.toLocaleString('en-PK')} was ${p.status === 'paid' ? 'paid' : 'rejected'}`, null);
+  res.json({ payout: p });
+}));
+
 // Settings & audit
 r.get('/settings', wrap(async (_req, res) => res.json({ settings: await getSettings() })));
 r.put('/settings', wrap(async (req, res) => {
-  const allowed = ['platformName', 'supportEmail', 'requireVerification', 'commissionRate'];
+  const allowed = SETTING_KEYS;
+  const nums = { commissionRate: [0, 100], requestValidityDays: [1, 365], escalationHours: [1, 720], deliveryFee: [0, 100000] };
+  for (const [k, [lo, hi]] of Object.entries(nums)) if (req.body[k] !== undefined) { const n = Number(req.body[k]); if (!Number.isFinite(n) || n < lo || n > hi) throw new ApiError(400, `${k} must be between ${lo} and ${hi}`); req.body[k] = n; }
   for (const k of allowed) if (req.body[k] !== undefined) await Setting.updateOne({ key: k }, { value: req.body[k] }, { upsert: true });
   await audit(req.user._id, 'settings.update', 'settings', req.body);
   res.json({ settings: await getSettings() });

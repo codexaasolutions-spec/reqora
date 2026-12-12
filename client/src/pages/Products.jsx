@@ -1,9 +1,34 @@
 import { useState, useEffect } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { Search, SlidersHorizontal, X, ArrowRight, Store, MapPin, ShieldCheck, Package, ChevronRight } from 'lucide-react';
+import { Link, useParams, useSearchParams, useNavigate, useLocation } from 'react-router-dom';
+import { Search, SlidersHorizontal, X, ArrowRight, Store, MapPin, ShieldCheck, Package, ChevronRight, Star, Minus, Plus, ShoppingCart, MessageSquare, Flag, CheckCircle2 } from 'lucide-react';
 import useFetch from '../lib/useFetch';
-import { money, img } from '../lib/api';
-import { State, Empty, Pager } from '../components/ui';
+import api, { money, img, errMsg, dateFmt, label } from '../lib/api';
+import { State, Empty, Pager, Modal, Field } from '../components/ui';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+
+export const Stars = ({ value = 0, size = 13 }) => (
+  <span className="inline-flex items-center gap-0.5" aria-label={`${value} out of 5 stars`}>
+    {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} className={i <= Math.round(value) ? 'fill-brass text-brass' : 'text-line-strong'} />)}
+  </span>
+);
+
+// Report a product, request or user to the admins.
+export function ReportButton({ type, id, className = '' }) {
+  const { user } = useAuth(); const toast = useToast();
+  const [open, setOpen] = useState(false); const [f, setF] = useState({ reason: '', details: '' }); const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  const submit = async () => { setBusy(true); try { await api.post('/reports', { targetType: type, target: id, ...f }); toast('Thanks. An admin will review this.'); setOpen(false); } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); } };
+  return (<>
+    <button className={`inline-flex items-center gap-1.5 text-xs font-medium text-ink-faint hover:text-rose-700 ${className}`} onClick={() => setOpen(true)}><Flag size={13} /> Report</button>
+    {open && <Modal title={`Report this ${type}`} onClose={() => setOpen(false)}>
+      <Field label="Reason"><select className="input" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })}><option value="">Choose a reason</option>{['Prohibited or illegal item', 'Misleading information', 'Spam or duplicate', 'Suspected fraud', 'Offensive content', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></Field>
+      <div className="mt-4"><Field label="Details (optional)"><textarea className="input" rows={3} value={f.details} onChange={(e) => setF({ ...f, details: e.target.value })} /></Field></div>
+      <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setOpen(false)}>Cancel</button><button className="btn-primary" disabled={busy || !f.reason} onClick={submit}>Send report</button></div>
+    </Modal>}
+  </>);
+}
 import { RevealImg, Stagger, usePresence } from '../components/Motion';
 
 // Gallery-style product tile: photo first, then name, maker and price. No borders, no clutter.
@@ -22,6 +47,7 @@ export const ProductCard = ({ p }) => {
         <div className="min-w-0">
           <p className="truncate text-[14.5px] font-medium text-heading">{p.name}</p>
           <p className="mt-1 truncate text-[13px] text-ink-faint">{p.brand || p.category?.name || p.seller?.businessName || 'REQORA seller'}</p>
+          {p.rating?.count > 0 && <p className="mt-1 flex items-center gap-1 text-[12px] text-slate"><Stars value={p.rating.avg} size={11} /> <span className="tnum">({p.rating.count})</span></p>}
         </div>
         <p className="tnum shrink-0 text-[14.5px] font-semibold text-heading">{money(p.price)}</p>
       </div>
@@ -30,21 +56,23 @@ export const ProductCard = ({ p }) => {
 };
 export const ProductCardSkeleton = () => <div><div className="skeleton aspect-[4/5] rounded-[20px]" /><div className="mt-4 flex justify-between gap-4"><div className="flex-1"><div className="skeleton h-4 w-4/5" /><div className="skeleton mt-2 h-3 w-1/3" /></div><div className="skeleton h-4 w-16" /></div></div>;
 
-const SORTS = [['newest', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low']];
+const SORTS = [['newest', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low'], ['rating', 'Top rated']];
+const EMPTY_F = { q: '', category: '', minPrice: '', maxPrice: '', sort: 'newest', inStock: false, brand: '', minRating: '', condition: '', page: 1 };
 
 export default function Products() {
   const [params] = useSearchParams();
-  const [f, setF] = useState({ q: params.get('q') || '', category: params.get('category') || '', minPrice: '', maxPrice: '', sort: 'newest', inStock: false, page: 1 });
+  const [f, setF] = useState({ ...EMPTY_F, q: params.get('q') || '', category: params.get('category') || '' });
   const [draft, setDraft] = useState(f);
   const [drawer, setDrawer] = useState(false);
   const [drawerMounted, drawerState] = usePresence(drawer, 260);
   const cats = useFetch('/categories');
-  const list = useFetch('/products', { ...f, inStock: f.inStock || undefined });
+  const list = useFetch('/products', { ...f, inStock: f.inStock || undefined, brand: f.brand || undefined, minRating: f.minRating || undefined, condition: f.condition || undefined });
+  const brands = useFetch('/products/brands', { category: f.category || undefined });
   useEffect(() => { const n = { ...f, q: params.get('q') || '', category: params.get('category') || '', page: 1 }; setF(n); setDraft(n); }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
   const apply = (e, over) => { e?.preventDefault(); const n = { ...draft, ...over, page: 1 }; setDraft(n); setF(n); setDrawer(false); };
-  const reset = () => { const n = { q: '', category: '', minPrice: '', maxPrice: '', sort: 'newest', inStock: false, page: 1 }; setDraft(n); setF(n); };
+  const reset = () => { const n = { ...EMPTY_F }; setDraft(n); setF(n); };
   const catName = cats.data?.items.find((c) => c._id === f.category)?.name;
-  const activeFilters = [f.category && ['category', catName || 'Category'], f.minPrice && ['minPrice', `From Rs ${f.minPrice}`], f.maxPrice && ['maxPrice', `Up to Rs ${f.maxPrice}`], f.inStock && ['inStock', 'In stock']].filter(Boolean);
+  const activeFilters = [f.category && ['category', catName || 'Category'], f.minPrice && ['minPrice', `From Rs ${f.minPrice}`], f.maxPrice && ['maxPrice', `Up to Rs ${f.maxPrice}`], f.inStock && ['inStock', 'In stock'], f.brand && ['brand', f.brand], f.minRating && ['minRating', `${f.minRating}★ & up`], f.condition && ['condition', label(f.condition)]].filter(Boolean);
 
   const filters = (
     <form onSubmit={apply} className="space-y-8">
@@ -61,6 +89,18 @@ export default function Products() {
       <div>
         <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">Price (Rs)</p>
         <div className="flex items-center gap-2"><input className="input" type="number" min="0" placeholder="Min" aria-label="Minimum price" value={draft.minPrice} onChange={(e) => setDraft({ ...draft, minPrice: e.target.value })} /><span className="text-ink-faint">–</span><input className="input" type="number" min="0" placeholder="Max" aria-label="Maximum price" value={draft.maxPrice} onChange={(e) => setDraft({ ...draft, maxPrice: e.target.value })} /></div>
+      </div>
+      {brands.data?.items.length > 0 && <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">Brand</p>
+        <select className="input" aria-label="Brand" value={draft.brand} onChange={(e) => setDraft({ ...draft, brand: e.target.value })}><option value="">All brands</option>{brands.data.items.map((b) => <option key={b}>{b}</option>)}</select>
+      </div>}
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">Rating</p>
+        <select className="input" aria-label="Minimum rating" value={draft.minRating} onChange={(e) => setDraft({ ...draft, minRating: e.target.value })}><option value="">Any rating</option>{[4, 3, 2].map((n) => <option key={n} value={n}>{n} stars & up</option>)}</select>
+      </div>
+      <div>
+        <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">Condition</p>
+        <select className="input" aria-label="Condition" value={draft.condition} onChange={(e) => setDraft({ ...draft, condition: e.target.value })}><option value="">Any condition</option><option value="new">New</option><option value="used">Used</option><option value="refurbished">Refurbished</option></select>
       </div>
       <label className="flex cursor-pointer items-center justify-between text-sm font-medium text-heading">In stock only
         <span className="relative inline-flex"><input type="checkbox" className="peer sr-only" checked={draft.inStock} onChange={(e) => setDraft({ ...draft, inStock: e.target.checked })} />
@@ -80,7 +120,7 @@ export default function Products() {
               <h1 className="text-[34px] leading-tight sm:text-[40px]">Marketplace</h1>
               <p className="mt-2 max-w-xl text-slate">Live stock from independent sellers. Can&apos;t find the exact spec? Post a request and let sellers compete.</p>
             </div>
-            <Link to="/register?role=buyer" className="btn-secondary">Post a request <ArrowRight size={15} /></Link>
+            <Link to="/buyer/requests/new" className="btn-secondary">Post a request <ArrowRight size={15} /></Link>
           </div>
           <form onSubmit={apply} className="mt-8 flex max-w-2xl items-center gap-2 rounded-lg border border-line bg-surface p-1.5 pl-3.5 transition-colors focus-within:border-cobalt">
             <Search size={17} className="shrink-0 text-ink-faint" />
@@ -109,9 +149,13 @@ export default function Products() {
                 <select className="input w-auto py-2" aria-label="Sort" value={f.sort} onChange={(e) => apply(null, { sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               </div>
             </div>
-            <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to="/register?role=buyer" className="btn-primary">Post a request</Link>} />}>
+            <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request</Link>} />}>
               <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
               <Pager page={f.page} pages={list.data?.pages} onChange={(page) => setF({ ...f, page })} />
+              <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-6">
+                <div><p className="font-medium text-heading">Can&apos;t find the product you&apos;re looking for?</p><p className="mt-1 text-sm text-slate">Post a request and sellers will send you offers.</p></div>
+                <Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request <ArrowRight size={15} /></Link>
+              </div>
             </State>
           </div>
         </div>
@@ -131,9 +175,16 @@ export default function Products() {
 }
 
 export function ProductDetail() {
-  const { id } = useParams();
+  const { id } = useParams(); const { user } = useAuth(); const cart = useCart(); const toast = useToast(); const nav = useNavigate(); const loc = useLocation();
   const d = useFetch(`/products/${id}`);
   const p = d.data?.product;
+  const [qty, setQty] = useState(1);
+  const canBuy = !user || user.role === 'buyer';
+  const addToCart = (go) => { cart.add(p, qty); if (go) nav('/checkout'); else toast(`${p.name} added to cart`); };
+  const chat = async () => {
+    if (!user) return nav('/login', { state: { from: loc.pathname } });
+    try { const { data } = await api.post('/chats', { kind: 'product', id: p._id }); nav(`/buyer/messages/${data.conversation._id}`); } catch (x) { toast(errMsg(x), 'error'); }
+  };
   const low = p && p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5);
   return (
     <div className="catalog-detail mx-auto max-w-7xl px-5 py-8 lg:px-8">
@@ -156,10 +207,23 @@ export function ProductDetail() {
                 <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${p.stock === 0 ? 'bg-rose-50 text-rose-700' : low ? 'bg-brass-light text-brass-dark' : 'bg-emerald-50 text-emerald-700'}`}>
                   <span className={`h-1.5 w-1.5 rounded-full ${p.stock === 0 ? 'bg-rose-500' : low ? 'bg-brass' : 'bg-emerald-500'}`} />{p.stock === 0 ? 'Out of stock' : low ? `Only ${p.stock} left` : `${p.stock} in stock`}</span>
               </div>
+              {p.rating?.count > 0 && <a href="#reviews" className="mt-3 inline-flex items-center gap-2 text-sm text-slate hover:text-heading"><Stars value={p.rating.avg} /> <span className="tnum">{p.rating.avg} · {p.rating.count} {p.rating.count === 1 ? 'review' : 'reviews'}</span></a>}
               {p.description && <p className="mt-6 whitespace-pre-line leading-relaxed text-slate">{p.description}</p>}
 
+              {canBuy && p.stock > 0 && (
+                <div className="mt-8 flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center rounded-lg border border-line bg-surface">
+                    <button className="grid h-11 w-11 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={qty <= 1} onClick={() => setQty(qty - 1)} aria-label="Decrease quantity"><Minus size={15} /></button>
+                    <span className="tnum w-10 text-center font-medium">{qty}</span>
+                    <button className="grid h-11 w-11 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={qty >= p.stock} onClick={() => setQty(qty + 1)} aria-label="Increase quantity"><Plus size={15} /></button>
+                  </div>
+                  <button className="btn-secondary h-11 flex-1 sm:flex-none" onClick={() => addToCart(false)}><ShoppingCart size={16} /> Add to cart</button>
+                  <button className="btn-primary h-11 flex-1 sm:flex-none" onClick={() => addToCart(true)}>Buy now</button>
+                </div>)}
+              {p.stock === 0 && <p className="mt-8 rounded-xl border border-line bg-surface-2 p-4 text-sm text-slate">This item is out of stock. Post a request below and sellers can offer it to you.</p>}
+
               <dl className="mt-8 divide-y divide-line border-y border-line text-sm">
-                {[['Brand', p.brand || '—'], ['Category', p.category?.name || '—'], ['Availability', p.stock > 0 ? 'Ready to ship' : 'On request']].map(([k, v]) => (
+                {[['Brand', p.brand || '—'], ['Condition', label(p.condition || 'new')], ['Category', p.category?.name || '—'], ['SKU', p.sku || '—'], ['Delivery', p.stock > 0 ? 'Ships from the seller, cash on delivery' : 'On request'], ['Returns', 'Raise a dispute from your order if the item is not as described']].map(([k, v]) => (
                   <div key={k} className="flex justify-between gap-4 py-3"><dt className="text-ink-faint">{k}</dt><dd className="truncate font-medium text-heading">{v}</dd></div>))}
               </dl>
 
@@ -168,17 +232,39 @@ export function ProductDetail() {
                 <div className="min-w-0 flex-1"><p className="text-xs text-ink-faint">Sold by</p>
                   <p className="truncate font-medium text-heading">{p.seller?.businessName || p.seller?.name}</p>
                   {p.seller?.city && <p className="flex items-center gap-1 text-xs text-slate"><MapPin size={11} /> {p.seller.city}</p>}</div>
-                <span className="hidden items-center gap-1 text-xs font-medium text-emerald-700 sm:flex"><ShieldCheck size={14} /> Registered seller</span>
+                <div className="text-right">
+                  <span className="hidden items-center justify-end gap-1 text-xs font-medium text-emerald-700 sm:flex"><ShieldCheck size={14} /> Registered seller</span>
+                  <p className="mt-1 text-xs text-slate">{d.data.sellerRating?.count ? <>Seller rating <span className="tnum font-medium text-heading">{d.data.sellerRating.avg}/5</span> ({d.data.sellerRating.count})</> : 'No seller reviews yet'}</p>
+                </div>
               </div>
+              {(!user || user.role === 'buyer') && <button className="btn-ghost mt-3" onClick={chat}><MessageSquare size={15} /> Chat with seller</button>}
 
               <div className="mt-6 rounded-xl border border-line bg-surface p-5">
                 <p className="font-medium text-heading">Need a different quantity or a better price?</p>
                 <p className="mt-1 text-sm text-slate">Post a request and sellers, including this one, can send you competing offers.</p>
-                <Link to="/register?role=buyer" className="btn-primary mt-4">Post a request <ArrowRight size={15} /></Link>
+                <Link to={`/buyer/requests/new?title=${encodeURIComponent(p.name)}`} className="btn-secondary mt-4">Post a request <ArrowRight size={15} /></Link>
               </div>
-              <p className="mt-4 flex items-center gap-2 text-xs text-ink-faint"><Package size={13} /> Payments are arranged directly with the seller (for example cash on delivery or bank transfer).</p>
+              <div className="mt-4 flex items-center justify-between gap-3"><p className="flex items-center gap-2 text-xs text-ink-faint"><Package size={13} /> Cash on delivery. Online payments are not connected yet.</p><ReportButton type="product" id={p._id} /></div>
             </div>
           </div>
+          <section id="reviews" className="mt-20 border-t border-line pt-12">
+            <h2 className="text-2xl">Customer reviews</h2>
+            {d.data.reviews.length ? (
+              <div className="mt-8 grid gap-10 lg:grid-cols-[260px_1fr]">
+                <div>
+                  <p className="tnum text-5xl font-semibold text-heading">{p.rating?.avg || 0}</p><Stars value={p.rating?.avg} size={16} /><p className="mt-1 text-sm text-slate">{p.rating?.count} {p.rating?.count === 1 ? 'review' : 'reviews'}</p>
+                  <div className="mt-5 space-y-2">{d.data.distribution.map((x) => (
+                    <div key={x.star} className="flex items-center gap-2 text-xs"><span className="tnum w-6 text-slate">{x.star}★</span><div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-brass" style={{ width: `${p.rating?.count ? (x.count / p.rating.count) * 100 : 0}%` }} /></div><span className="tnum w-6 text-right text-ink-faint">{x.count}</span></div>))}</div>
+                </div>
+                <ul className="divide-y divide-line">{d.data.reviews.map((rv) => (
+                  <li key={rv._id} className="py-5 first:pt-0">
+                    <div className="flex flex-wrap items-center gap-2"><Stars value={rv.rating} /><span className="text-sm font-medium text-heading">{rv.buyer?.name || 'Buyer'}</span><span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700"><CheckCircle2 size={12} /> Verified purchase</span><span className="text-xs text-ink-faint">{dateFmt(rv.createdAt)}</span></div>
+                    {rv.comment && <p dir="auto" className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate">{rv.comment}</p>}
+                    {rv.sellerReply && <p className="mt-3 rounded-lg bg-surface-2 p-3 text-sm text-slate"><span className="font-medium text-heading">Seller reply: </span>{rv.sellerReply}</p>}
+                  </li>))}</ul>
+              </div>
+            ) : <p className="mt-4 text-sm text-slate">No reviews yet. Only buyers who received this product can review it.</p>}
+          </section>
           {d.data.related.length > 0 && (
             <section className="mt-20 border-t border-line pt-12">
               <div className="mb-6 flex items-end justify-between"><h2 className="text-2xl">Related products</h2>

@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCircle2, Store, Lock } from 'lucide-react';
+import api, { errMsg, money, img } from '../lib/api';
+import useFetch from '../lib/useFetch';
+import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import { Empty, Field } from '../components/ui';
+
+const Wrap = ({ title, children }) => (
+  <div className="mx-auto max-w-6xl px-5 py-10 lg:px-8">
+    <h1 className="mb-8 text-[30px] leading-tight sm:text-[36px]">{title}</h1>
+    {children}
+  </div>
+);
+
+// Groups cart lines by seller: each seller ships (and charges delivery) separately.
+const groupBySeller = (items) => Object.values(items.reduce((acc, i) => {
+  (acc[i.seller] ||= { seller: i.seller, sellerName: i.sellerName, items: [] }).items.push(i);
+  return acc;
+}, {}));
+
+function useTotals(items) {
+  const s = useFetch('/public/settings');
+  const fee = Number(s.data?.deliveryFee ?? 0);
+  const groups = groupBySeller(items);
+  const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
+  const delivery = fee * groups.length;
+  return { groups, subtotal, delivery, fee, total: subtotal + delivery };
+}
+
+const Summary = ({ t, children }) => (
+  <aside className="panel h-fit space-y-3 p-5 lg:sticky lg:top-24">
+    <h2 className="text-[15px] font-semibold">Order summary</h2>
+    <div className="flex justify-between text-sm"><span className="text-slate">Subtotal</span><span className="tnum font-medium text-heading">{money(t.subtotal)}</span></div>
+    <div className="flex justify-between text-sm"><span className="text-slate">Delivery ({t.groups.length} {t.groups.length === 1 ? 'seller' : 'sellers'} × {money(t.fee)})</span><span className="tnum font-medium text-heading">{money(t.delivery)}</span></div>
+    <div className="flex justify-between border-t border-line pt-3"><span className="font-semibold text-heading">Total</span><span className="tnum text-lg font-semibold text-heading">{money(t.total)}</span></div>
+    {children}
+  </aside>
+);
+
+export default function Cart() {
+  const { items, update, remove } = useCart();
+  const t = useTotals(items);
+  return (
+    <Wrap title="Your cart">
+      {!items.length ? <Empty title="Your cart is empty" hint="Browse the marketplace, or post a request if you can't find what you need." action={<Link to="/products" className="btn-primary">Shop products</Link>} /> : (
+        <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+          <div className="space-y-6">
+            {t.groups.map((g) => (
+              <section key={g.seller} className="panel overflow-hidden">
+                <p className="flex items-center gap-2 border-b border-line px-5 py-3 text-sm font-medium text-heading"><Store size={15} className="text-ink-faint" /> {g.sellerName}</p>
+                <ul className="divide-y divide-line">{g.items.map((i) => (
+                  <li key={i.product} className="flex gap-4 p-5">
+                    <Link to={`/products/${i.product}`} className="h-20 w-20 shrink-0 overflow-hidden rounded-xl bg-surface-2">{i.image && <img src={img(i.image, 300, '1:1')} alt="" className="h-full w-full object-cover" />}</Link>
+                    <div className="min-w-0 flex-1">
+                      <Link to={`/products/${i.product}`} className="line-clamp-2 font-medium text-heading hover:text-cobalt-700">{i.name}</Link>
+                      <p className="tnum mt-1 text-sm text-slate">{money(i.price)} each</p>
+                      <div className="mt-3 flex items-center gap-3">
+                        <div className="inline-flex items-center rounded-lg border border-line">
+                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.quantity <= 1} onClick={() => update(i.product, i.quantity - 1)} aria-label="Decrease quantity"><Minus size={14} /></button>
+                          <span className="tnum w-8 text-center text-sm font-medium">{i.quantity}</span>
+                          <button className="grid h-9 w-9 place-items-center text-slate hover:text-heading disabled:opacity-40" disabled={i.stock && i.quantity >= i.stock} onClick={() => update(i.product, i.quantity + 1)} aria-label="Increase quantity"><Plus size={14} /></button>
+                        </div>
+                        <button className="inline-flex items-center gap-1 text-xs font-medium text-rose-700 hover:underline" onClick={() => remove(i.product)}><Trash2 size={13} /> Remove</button>
+                      </div>
+                    </div>
+                    <p className="tnum shrink-0 font-semibold text-heading">{money(i.price * i.quantity)}</p>
+                  </li>))}</ul>
+              </section>))}
+          </div>
+          <Summary t={t}><Link to="/checkout" className="btn-primary w-full py-3">Proceed to checkout <ArrowRight size={15} /></Link></Summary>
+        </div>)}
+    </Wrap>
+  );
+}
+
+const METHODS = [['cod', 'Cash on delivery', true], ['jazzcash', 'JazzCash', false], ['easypaisa', 'Easypaisa', false], ['card', 'Debit / credit card', false]];
+
+export function Checkout() {
+  const { items, clear } = useCart(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation();
+  const t = useTotals(items);
+  const [address, setAddress] = useState(user?.address ? `${user.address}${user.city ? `, ${user.city}` : ''}` : '');
+  const [phone, setPhone] = useState(user?.phone || '');
+  const [method, setMethod] = useState('cod'); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
+
+  if (done) return (
+    <Wrap title="Order placed">
+      <div className="panel max-w-2xl p-8">
+        <CheckCircle2 size={36} className="text-emerald-600" />
+        <p className="mt-4 text-lg font-semibold text-heading">Thank you. Your {done.length === 1 ? 'order has' : `${done.length} orders have`} been placed.</p>
+        <p className="mt-1 text-sm text-slate">Each seller ships separately. Pay in cash when your parcel arrives.</p>
+        <ul className="mt-6 divide-y divide-line rounded-xl border border-line">{done.map((o) => (
+          <li key={o._id}><Link to={`/buyer/orders/${o._id}`} className="flex items-center justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-2"><span><span className="tnum font-medium text-cobalt">{o.orderNumber}</span> · {o.item.title}</span><span className="tnum font-semibold text-heading">{money(o.total)}</span></Link></li>))}</ul>
+        <div className="mt-6 flex gap-2"><Link to="/buyer/orders" className="btn-primary">Track orders</Link><Link to="/products" className="btn-secondary">Continue shopping</Link></div>
+      </div>
+    </Wrap>
+  );
+  if (!items.length) return <Wrap title="Checkout"><Empty title="Your cart is empty" action={<Link to="/products" className="btn-primary">Shop products</Link>} /></Wrap>;
+  if (!user) return <Wrap title="Checkout"><Empty title="Sign in to check out" hint="Your cart is saved on this device." action={<Link to="/login" state={{ from: loc.pathname }} className="btn-primary">Sign in</Link>} /></Wrap>;
+  if (user.role !== 'buyer') return <Wrap title="Checkout"><Empty title="Checkout is for buyer accounts" hint="Sign in with a buyer account to place orders." /></Wrap>;
+
+  const place = async () => {
+    if (!address.trim()) return toast('Enter a delivery address', 'error');
+    setBusy(true);
+    try {
+      const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method });
+      clear(); setDone(data.orders); window.scrollTo(0, 0);
+    } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
+  };
+
+  return (
+    <Wrap title="Checkout">
+      <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
+        <div className="space-y-6">
+          <section className="panel p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">1</span><MapPin size={15} /> Delivery address</h2>
+            <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
+              <Field label="Full address"><textarea className="input" rows={3} required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="House, street, area, city" /></Field>
+              <Field label="Phone"><input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="03xx xxxxxxx" /></Field>
+            </div>
+          </section>
+          <section className="panel p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">2</span><Wallet size={15} /> Payment method</h2>
+            <div className="grid gap-2 sm:grid-cols-2">{METHODS.map(([v, l, on]) => (
+              <label key={v} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${!on ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${method === v ? 'border-cobalt bg-cobalt-50/50' : 'border-line'}`}>
+                <span className="flex items-center gap-2.5"><input type="radio" name="pay" value={v} disabled={!on} checked={method === v} onChange={() => setMethod(v)} />{l}</span>
+                {!on && <span className="text-[11px] text-ink-faint">Not available yet</span>}
+              </label>))}</div>
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Lock size={12} /> Online payment gateways are not connected yet. No card details are collected.</p>
+          </section>
+          <section className="panel p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">3</span><ShoppingBag size={15} /> Review items</h2>
+            {t.groups.map((g) => (
+              <div key={g.seller} className="mb-4 last:mb-0">
+                <p className="mb-2 text-xs font-medium uppercase tracking-[.06em] text-ink-faint">{g.sellerName} · ships separately</p>
+                <ul className="divide-y divide-line rounded-xl border border-line">{g.items.map((i) => (
+                  <li key={i.product} className="flex items-center justify-between gap-3 px-4 py-3 text-sm"><span className="min-w-0 truncate text-heading">{i.name} <span className="text-ink-faint">× {i.quantity}</span></span><span className="tnum shrink-0 font-medium">{money(i.price * i.quantity)}</span></li>))}</ul>
+              </div>))}
+          </section>
+        </div>
+        <Summary t={t}>
+          <button className="btn-primary w-full py-3" disabled={busy} onClick={place}>{busy ? 'Placing order...' : `Place order · ${money(t.total)}`}</button>
+          <p className="text-xs text-ink-faint">Stock and prices are confirmed when you place the order.</p>
+        </Summary>
+      </div>
+    </Wrap>
+  );
+}

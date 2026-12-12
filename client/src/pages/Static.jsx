@@ -25,7 +25,7 @@ const ROLE_TONE = { buyer: '#1D4ED8', seller: '#0F766E', supplier: '#15803D' };
 const FLOWS = {
   buyer: [['Create a request', 'Title, description, quantity, budget, delivery city and an optional reference image.'], ['Receive offers', 'Independent sellers respond with their own price, quantity and delivery time.'], ['Compare side by side', 'Lowest total and fastest delivery are flagged; offers above budget are marked.'], ['Accept and track', 'Accepting creates an order automatically. Follow it until you confirm receipt.']],
   seller: [['List products', 'Manage catalogue, stock and low-stock alerts from Seller Studio.'], ['Answer demand', 'Browse open buyer requests and submit an offer, optionally linked to a catalogue product.'], ['Escalate to suppliers', 'If you cannot supply a request, escalate it and choose the sourcing offer that suits you.'], ['Fulfil orders', 'Move orders from confirmed to delivered and record payment status.']],
-  supplier: [['See escalations', 'Requests sellers could not supply arrive in your sourcing opportunities.'], ['Submit a sourcing offer', 'Quote unit cost, quantity and lead time with your terms.'], ['Get selected', 'The escalating seller picks a supplier and quotes the buyer.'], ['Update fulfilment', 'Mark offers as sourcing, shipped and delivered as goods move.']],
+  supplier: [['See escalations', 'Requests no seller answered in time, or that a seller escalated, arrive in your opportunities.'], ['Submit a sourcing offer', 'Quote unit cost, quantity and lead time with your terms.'], ['Get selected', 'The buyer (or the seller who escalated) selects an offer and you are notified.'], ['Update fulfilment', 'Mark offers as sourcing, shipped and delivered as goods move.']],
 };
 
 export function HowItWorks() {
@@ -52,7 +52,7 @@ export function HowItWorks() {
       </section>
       <section className="border-t border-line">
         <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 md:grid-cols-3 lg:px-8">
-          {[[ShieldCheck, 'About payments', 'REQORA does not process payments. Sellers record payment status manually, for example cash on delivery or bank transfer.'], [Lock, 'Order snapshots', 'The accepted price and quantity are stored on the order and never change afterwards.'], [Truck, 'Supplier sourcing', 'Only the seller who escalated a request can select a supplier, so responsibility stays clear.']].map(([Icon, t, d]) => (
+          {[[ShieldCheck, 'About payments', 'Orders are cash on delivery. Online payment gateways are not connected yet, and sellers record payment status on each order.'], [Lock, 'Order snapshots', 'The accepted price and quantity are stored on the order and never change afterwards.'], [Truck, 'Supplier sourcing', 'Requests with no seller offer in time go to suppliers automatically, and the buyer chooses the offer.']].map(([Icon, t, d]) => (
             <div key={t}><Icon size={20} className="text-cobalt-300" /><h3 className="mt-4 text-base">{t}</h3><p className="mt-1.5 text-sm leading-relaxed text-slate">{d}</p></div>
           ))}
         </div>
@@ -89,7 +89,7 @@ const ROLE_PAGES = {
   supplier: {
     eyebrow: 'For suppliers', title: 'Source what the market can\u2019t find.', pic: 'washing-machine',
     sub: 'When sellers cannot stock a request, it becomes a sourcing opportunity. Quote it, get selected, and manage fulfilment from one hub.',
-    points: [[Search, 'Qualified opportunities', 'Every opportunity is a real buyer request a seller has escalated with notes.'], [FileText, 'Quote on your terms', 'Submit unit cost, quantity and lead time, and withdraw while it is still pending.'], [Check, 'Clear selection', 'The escalating seller selects one supplier; you are notified the moment it happens.'], [Truck, 'Fulfilment tracking', 'Move accepted work from sourcing to shipped to delivered.']],
+    points: [[Search, 'Qualified opportunities', 'Every opportunity is a real buyer request that sellers could not fill.'], [FileText, 'Quote on your terms', 'Submit unit cost, quantity and lead time, and withdraw while it is still pending.'], [Check, 'Clear selection', 'The buyer, or the seller who escalated, selects one offer; you are notified the moment it happens.'], [Truck, 'Fulfilment tracking', 'Move accepted work from sourcing to shipped to delivered.']],
     checks: ['Escalated demand only', 'Direct seller relationships', 'Lead-time based quotes', 'Fulfilment status'],
   },
 };

@@ -14,7 +14,8 @@ const STATUS_TONE = {
   open: 'blue', offers_received: 'amber', supplier_sourcing: 'amber', supplier_offers_received: 'amber', ordered: 'green', completed: 'green', cancelled: 'red',
   pending: 'amber', accepted: 'green', rejected: 'red', withdrawn: 'gray', confirmed: 'blue', processing: 'blue', shipped: 'blue', delivered: 'green',
   active: 'green', suspended: 'red', archived: 'gray', paid: 'green', awaiting_payment: 'amber', refunded: 'gray',
-  not_started: 'gray', sourcing: 'blue',
+  not_started: 'gray', sourcing: 'blue', expired: 'gray', approved: 'green', requested: 'amber',
+  under_review: 'amber', resolved_buyer: 'green', resolved_seller: 'green', closed: 'gray', actioned: 'red', dismissed: 'gray', open_case: 'amber',
 };
 export const Badge = ({ status, tone, children }) => (
   <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md ring-1 ring-inset px-2 py-1 text-[12px] font-medium ${TONES[tone || STATUS_TONE[status] || 'gray']}`}>

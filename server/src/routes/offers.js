@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { BuyerRequest, Offer, SourcingOffer, Order, Product } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, num, notify, pushHistory } from '../utils/helpers.js';
+import { orderNumber as newOrderNumber } from './orders.js';
 
 const r = Router();
 r.use(protect);
@@ -83,9 +84,9 @@ r.post('/:id/accept', allow('buyer'), wrap(async (req, res) => {
       if (!p) { await rollback(false); throw new ApiError(409, 'The seller no longer has enough stock for this offer'); }
       reserved = true;
     }
-    const orderNumber = `RQ-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
+    const orderNumber = newOrderNumber();
     const order = await Order.create({
-      orderNumber, buyer: request.buyer, seller: offer.seller, request: request._id, offer: offer._id,
+      orderNumber, kind: 'offer', subtotal: offer.price * offer.quantity, buyer: request.buyer, seller: offer.seller, request: request._id, offer: offer._id,
       item: { title: request.title, description: offer.description, quantity: offer.quantity, unitPrice: offer.price },
       total: offer.price * offer.quantity, shippingAddress: req.body.shippingAddress,
       statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order created from accepted offer' }],
@@ -165,6 +166,43 @@ sourcing.post('/:id/reject', allow('seller'), wrap(async (req, res) => {
   if (!claimed) throw new ApiError(409, 'This sourcing offer is no longer pending');
   await notify(o.supplier, 'sourcing_rejected', 'Your sourcing offer was declined', '/supplier/offers');
   res.json({ offer: claimed });
+}));
+
+// Buyer accepts a supplier offer directly (requests that escalated automatically, with no escalating seller).
+// The supplier then fulfils the order like a seller.
+sourcing.post('/:id/accept', allow('buyer'), wrap(async (req, res) => {
+  required(req.body, ['shippingAddress']);
+  const so = await SourcingOffer.findById(req.params.id);
+  if (!so) throw new ApiError(404, 'Supplier offer not found');
+  const request = await BuyerRequest.findById(so.request);
+  if (!request || sid(request.buyer) !== sid(req.user._id)) throw new ApiError(403, 'This offer is not on one of your requests');
+  if (request.escalation?.seller) throw new ApiError(409, 'A seller is handling sourcing for this request');
+  const claimed = await SourcingOffer.findOneAndUpdate({ _id: so._id, status: 'pending' }, { status: 'accepted', fulfillment: 'sourcing' }, { new: true });
+  if (!claimed) throw new ApiError(409, 'This supplier offer is no longer pending');
+  const prev = request.status;
+  const claimedReq = await BuyerRequest.findOneAndUpdate({ _id: request._id, status: { $in: OPEN_STATES } }, { status: 'ordered' }, { new: true });
+  if (!claimedReq) { await SourcingOffer.updateOne({ _id: so._id }, { status: 'pending' }); throw new ApiError(409, 'This request is no longer open'); }
+  try {
+    const order = await Order.create({
+      orderNumber: newOrderNumber(), kind: 'sourcing', buyer: request.buyer, seller: so.supplier, request: request._id, sourcingOffer: so._id,
+      item: { title: request.title, description: so.description, quantity: so.quantity, unitPrice: so.price },
+      subtotal: so.price * so.quantity, total: so.price * so.quantity, shippingAddress: req.body.shippingAddress,
+      statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order created from accepted supplier offer' }],
+    });
+    claimedReq.order = order._id;
+    pushHistory(claimedReq, 'ordered', req.user._id, `Accepted supplier offer; order ${order.orderNumber} created`);
+    await claimedReq.save();
+    const others = await SourcingOffer.find({ request: request._id, status: 'pending' });
+    await SourcingOffer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' });
+    await Offer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' });
+    await notify(so.supplier, 'offer_accepted', `Your offer on "${request.title}" was accepted. Order ${order.orderNumber}`, `/supplier/orders/${order._id}`);
+    await Promise.all(others.map((o) => notify(o.supplier, 'sourcing_rejected', `Another offer was chosen for "${request.title}"`, '/supplier/offers')));
+    res.status(201).json({ order });
+  } catch (e) {
+    await SourcingOffer.updateOne({ _id: so._id }, { status: 'pending' });
+    await BuyerRequest.updateOne({ _id: request._id }, { status: prev });
+    throw e;
+  }
 }));
 
 // Accepted sourcing offers for a request (used by seller when composing the buyer offer).

@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { Category, Product, User, Offer } from '../models/index.js';
+import { Category, Product, User, Offer, Review } from '../models/index.js';
+import { getSettings } from '../utils/settings.js';
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage, removeUpload } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
@@ -10,20 +11,30 @@ r.get('/categories', wrap(async (_req, res) => res.json({ items: await Category.
 
 // Public catalog: only active products from non-suspended sellers.
 r.get('/products', wrap(async (req, res) => {
-  const { q, category, minPrice, maxPrice, sort, inStock } = req.query;
+  const { q, category, minPrice, maxPrice, sort, inStock, brand, minRating, condition } = req.query;
   const { page, limit, skip } = paging(req.query);
   const suspended = await User.find({ role: 'seller', status: 'suspended' }).distinct('_id');
-  const filter = { status: 'active', seller: { $nin: suspended } };
+  const filter = { status: 'active', seller: { $nin: suspended }, approval: { $nin: ['pending', 'rejected'] } };
+  if (brand) filter.brand = new RegExp(`^${escapeRegex(brand)}$`, 'i');
+  if (minRating) filter['rating.avg'] = { $gte: Number(minRating) };
+  if (condition) filter.condition = condition;
   if (q) filter.$or = ['name', 'description', 'brand'].map((f) => ({ [f]: new RegExp(escapeRegex(q), 'i') }));
   if (category) filter.category = category;
   if (minPrice || maxPrice) filter.price = { ...(minPrice && { $gte: Number(minPrice) }), ...(maxPrice && { $lte: Number(maxPrice) }) };
   if (inStock === 'true') filter.stock = { $gt: 0 };
-  const sorts = { price_asc: { price: 1 }, price_desc: { price: -1 }, newest: { createdAt: -1 } };
+  const sorts = { price_asc: { price: 1 }, price_desc: { price: -1 }, newest: { createdAt: -1 }, rating: { 'rating.avg': -1, 'rating.count': -1 } };
   const [items, total] = await Promise.all([
     Product.find(filter).populate('category', 'name').populate('seller', 'businessName name').sort(sorts[sort] || { createdAt: -1 }).skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);
   res.json({ items, total, page, pages: Math.ceil(total / limit) });
+}));
+
+// Brands that appear in the live catalogue (for the brand filter).
+r.get('/products/brands', wrap(async (req, res) => {
+  const f = { status: 'active', approval: { $nin: ['pending', 'rejected'] }, brand: { $nin: [null, ''] } };
+  if (req.query.category) f.category = req.query.category;
+  res.json({ items: (await Product.distinct('brand', f)).sort((a, b) => a.localeCompare(b)) });
 }));
 
 r.get('/products/mine', protect, allow('seller'), wrap(async (req, res) => {
@@ -32,14 +43,23 @@ r.get('/products/mine', protect, allow('seller'), wrap(async (req, res) => {
 }));
 
 r.get('/products/:id', wrap(async (req, res) => {
-  const p = await Product.findOne({ _id: req.params.id, status: 'active' }).populate('category', 'name').populate('seller', 'businessName name city').lean();
-  if (!p) throw new ApiError(404, 'Product not found');
-  const related = await Product.find({ category: p.category?._id, _id: { $ne: p._id }, status: 'active' }).limit(4).lean();
-  res.json({ product: p, related });
+  const p = await Product.findOne({ _id: req.params.id, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).populate('category', 'name').populate('seller', 'businessName name city createdAt status').lean();
+  if (!p || p.seller?.status === 'suspended') throw new ApiError(404, 'Product not found');
+  const [related, reviews, dist, sellerAgg] = await Promise.all([
+    Product.find({ category: p.category?._id, _id: { $ne: p._id }, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).limit(4).lean(),
+    Review.find({ product: p._id }).populate('buyer', 'name').sort('-createdAt').limit(30).lean(),
+    Review.aggregate([{ $match: { product: p._id } }, { $group: { _id: '$rating', n: { $sum: 1 } } }]),
+    Review.aggregate([{ $match: { seller: p.seller._id } }, { $group: { _id: null, avg: { $avg: '$rating' }, count: { $sum: 1 } } }]),
+  ]);
+  const distribution = [5, 4, 3, 2, 1].map((star) => ({ star, count: dist.find((d) => d._id === star)?.n || 0 }));
+  const sellerRating = sellerAgg[0] ? { avg: Math.round(sellerAgg[0].avg * 10) / 10, count: sellerAgg[0].count } : { avg: 0, count: 0 };
+  // Only the reviewer's first name is shown publicly.
+  res.json({ product: p, related, reviews: reviews.map((x) => ({ ...x, buyer: { name: x.buyer?.name?.split(' ')[0] } })), distribution, sellerRating });
 }));
 
 function productFields(body) {
-  const f = pick(body, ['name', 'description', 'category', 'brand', 'price', 'stock', 'lowStockThreshold']);
+  const f = pick(body, ['name', 'description', 'category', 'brand', 'price', 'stock', 'lowStockThreshold', 'sku', 'condition']);
+  if (f.condition && !['new', 'used', 'refurbished'].includes(f.condition)) throw new ApiError(400, 'Invalid condition');
   if (f.price !== undefined) f.price = num(f.price, 'Price');
   if (f.stock !== undefined) f.stock = num(f.stock, 'Stock', { integer: true });
   if (f.lowStockThreshold !== undefined) f.lowStockThreshold = num(f.lowStockThreshold, 'Low stock threshold', { integer: true });
@@ -49,7 +69,8 @@ function productFields(body) {
 r.post('/products', protect, allow('seller'), upload.single('image'), wrap(async (req, res) => {
   required(req.body, ['name', 'category', 'price', 'stock']);
   if (!(await Category.exists({ _id: req.body.category, active: true }))) throw new ApiError(400, 'Choose a valid category');
-  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req) });
+  const { requireProductApproval } = await getSettings();
+  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req), approval: requireProductApproval ? 'pending' : 'approved' });
   res.status(201).json({ product: p });
 }));
 
@@ -66,6 +87,8 @@ r.put('/products/:id', protect, allow('seller'), upload.single('image'), wrap(as
   if (req.body.status && ['active', 'archived'].includes(req.body.status) && p.status !== 'suspended') p.status = req.body.status;
   const image = pickImage(req);
   if (image) p.image = image;
+  // A rejected listing goes back to the review queue once the seller edits it.
+  if (p.approval === 'rejected') { p.approval = 'pending'; p.rejectionReason = undefined; }
   await p.save();
   res.json({ product: p });
 }));
