@@ -17,13 +17,13 @@ function Tracker({ status }) {
   const at = TRACK.indexOf(status);
   return (
     <div className="relative">
-      <div className="absolute left-0 right-0 top-[15px] h-[2px] rounded-full bg-white/10" />
+      <div className="absolute left-0 right-0 top-[15px] h-[2px] rounded-full bg-line" />
       <div className="absolute left-0 top-[15px] h-[2px] rounded-full bg-cobalt transition-colors" style={{ width: `${(at / (TRACK.length - 1)) * 100}%` }} />
       <ol className="relative grid grid-cols-6">
         {TRACK.map((s, i) => (
           <li key={s} className="flex flex-col items-center gap-2 text-center">
             <span className={`grid h-8 w-8 place-items-center rounded-full border-2 text-[11px] font-semibold transition ${i < at ? 'border-cobalt bg-cobalt text-white' : i === at ? 'border-cobalt-300 bg-cobalt-50 text-heading ring-4 ring-cobalt/10' : 'border-line-strong bg-surface text-ink-faint'}`}>{i < at ? <Check size={14} /> : i === at && s === 'shipped' ? <Truck size={14} /> : i + 1}</span>
-            <span className={`text-[10.5px] font-semibold capitalize sm:text-xs ${i <= at ? 'text-white' : 'text-white/40'}`}>{s}</span>
+            <span className={`text-[10.5px] font-semibold capitalize sm:text-xs ${i <= at ? 'text-heading' : 'text-ink-faint'}`}>{s}</span>
           </li>))}
       </ol>
     </div>
@@ -40,11 +40,10 @@ export default function OrderDetail() {
     <State f={d}>{o && (
       <>
         <Link to={`/${user.role}/orders`} className="mb-5 inline-flex items-center gap-1.5 text-sm font-semibold text-slate transition hover:text-heading"><ArrowLeft size={15} /> All orders</Link>
-        <section className="relative mb-6 overflow-hidden rounded-xl border border-line bg-midnight p-6 text-white sm:p-8">
-          <div className="hairline-grid-dark absolute inset-0" />
-          <NetworkMesh className="pointer-events-none absolute -right-16 -top-10 h-64 w-[460px] opacity-40" />
+        <section className="relative mb-6 overflow-hidden rounded-xl border border-cobalt-50 bg-gradient-to-br from-cobalt-50 via-white to-teal-50 p-6 sm:p-8">
+                    <NetworkMesh className="pointer-events-none absolute -right-16 -top-10 h-64 w-[460px] opacity-25" />
           <div className="relative flex flex-wrap items-start justify-between gap-4">
-            <div><p className="tnum text-[11px] uppercase tracking-[.18em] text-cobalt-300">Order {o.orderNumber}</p><h1 className="mt-2 max-w-2xl text-[34px] leading-[1.05] sm:text-[42px]">{o.item.title}</h1><p className="mt-2 text-sm text-white/55">Placed {dateFmt(o.createdAt)}</p></div>
+            <div><p className="tnum text-[11px] uppercase tracking-[.18em] text-cobalt-300">Order {o.orderNumber}</p><h1 className="mt-2 max-w-2xl text-[34px] leading-[1.05] sm:text-[42px]">{o.item.title}</h1><p className="mt-2 text-sm text-slate">Placed {dateFmt(o.createdAt)}</p></div>
             <div className="flex gap-2"><Badge status={o.paymentStatus} /><Badge status={o.status} /></div>
           </div>
           <div className="relative mt-8"><Tracker status={o.status} /></div>

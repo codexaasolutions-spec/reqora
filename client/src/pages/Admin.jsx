@@ -13,7 +13,7 @@ const SearchBox = ({ value, onChange, placeholder = 'Search' }) => (
 );
 const Toolbar = ({ children }) => <div className="mb-5 flex flex-wrap items-center gap-3">{children}</div>;
 const Avatar = ({ name, role }) => {
-  const c = { buyer: 'bg-cobalt', seller: 'bg-brass', supplier: 'bg-emerald-600', admin: 'bg-surface-3' }[role] || 'bg-slate';
+  const c = { buyer: 'bg-cobalt', seller: 'bg-teal', supplier: 'bg-emerald-600', admin: 'bg-midnight' }[role] || 'bg-slate';
   return <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-[11px] font-semibold text-white ${c}`}>{name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>;
 };
 

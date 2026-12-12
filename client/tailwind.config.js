@@ -1,37 +1,42 @@
-// REQORA design tokens: Midnight Navy + Electric Blue (pure dark theme).
-// Legacy token names (ivory, pearl, midnight, cobalt, brass...) are mapped onto the dark palette
+// REQORA design tokens: Royal Blue x Deep Teal (light mode first).
+// 60% neutral surfaces, 30% Royal Blue, 10% Deep Teal. Purple is reserved for AI features.
+// Legacy token names (ivory, pearl, midnight, cobalt, brass...) map onto this palette
 // so every screen shares one vocabulary.
-const blue = { DEFAULT: '#3478F6', 50: '#122445', 100: '#173061', 200: '#204283', 300: '#8DB4FF', 600: '#2766E0', 700: '#9EC0FF' };
-const amber = { DEFAULT: '#D9A54C', light: '#2A2213', dark: '#F0C47A' };
+const blue = { DEFAULT: '#1D4ED8', 50: '#DBEAFE', 100: '#BFDBFE', 200: '#93C5FD', 300: '#1D4ED8', 600: '#1E40AF', 700: '#1E3A8A' };
+const teal = { DEFAULT: '#0F766E', 50: '#F0FDFA', 100: '#CCFBF1', 200: '#99F6E4', 600: '#0D5F59', 700: '#115E59' };
+const amber = { DEFAULT: '#D97706', light: '#FEF3C7', dark: '#B45309' };
 
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        // Surfaces
-        ivory: { DEFAULT: '#090F1C', 50: '#0F1828', 100: '#090F1C', 200: '#152136', 300: '#233047' },
-        pearl: '#0F1828',
-        surface: { DEFAULT: '#0F1828', 2: '#152136', 3: '#1F2F4C' },
-        midnight: { DEFAULT: '#0E1729', 600: '#233047', 700: '#152136', 800: '#0D1526', 900: '#070B15' },
+        // Surfaces: Cloud White page, Pure White cards
+        ivory: { DEFAULT: '#F8FAFC', 50: '#FFFFFF', 100: '#F8FAFC', 200: '#F1F5F9', 300: '#E2E8F0' },
+        pearl: '#F8FAFC',
+        surface: { DEFAULT: '#FFFFFF', 2: '#F1F5F9', 3: '#E2E8F0' },
+        // Midnight Navy stays dark for the few deliberate contrast panels (order hero, callouts)
+        midnight: { DEFAULT: '#0F172A', 600: '#334155', 700: '#1E293B', 800: '#0B1222', 900: '#020617' },
         // Text
-        heading: '#F1F4FA',
-        graphite: '#F1F4FA',
-        slate: { DEFAULT: '#A7B4C9', light: '#8C9AB1' },
-        ink: { DEFAULT: '#F1F4FA', soft: '#A7B4C9', faint: '#8C9AB1' },
+        heading: '#0F172A',
+        graphite: '#0F172A',
+        slate: { DEFAULT: '#475569', light: '#64748B' },
+        ink: { DEFAULT: '#1E293B', soft: '#475569', faint: '#64748B' },
         // Lines
-        line: { DEFAULT: '#233047', strong: '#2F4262' },
-        mist: '#0F1828',
-        mistblue: { DEFAULT: '#1E3156', light: '#0F1A30', dark: '#4C6FA8' },
-        stone: { DEFAULT: '#3A4A64', light: '#233047' },
+        line: { DEFAULT: '#E2E8F0', strong: '#CBD5E1' },
+        mist: '#F1F5F9',
+        mistblue: { DEFAULT: '#DBEAFE', light: '#EFF6FF', dark: teal.DEFAULT },
+        stone: { DEFAULT: '#94A3B8', light: '#E2E8F0' },
         // Accents
         cobalt: blue,
-        harbor: { DEFAULT: blue.DEFAULT, dark: blue[700], light: blue[50] },
+        teal,
+        harbor: { DEFAULT: teal.DEFAULT, dark: teal[700], light: teal[50] },
+        ai: { DEFAULT: '#7C3AED', light: '#EDE9FE', dark: '#6D28D9' },
         brass: amber,
         offer: amber,
-        // Status palettes tuned for dark surfaces (light shades become tints, dark shades become readable text).
-        emerald: { 50: '#0F2A22', 100: '#123528', 200: '#1C4A38', 300: '#34D399', 400: '#34D399', 500: '#22C55E', 600: '#16A34A', 700: '#5EE3A1', 800: '#6EE7B7', 900: '#A7F3D0' },
-        rose: { 50: '#2D141C', 100: '#3A1822', 200: '#4F1F2C', 300: '#FDA4AF', 400: '#FB7185', 500: '#F43F5E', 600: '#E11D48', 700: '#FDA4AF', 800: '#FECDD3', 900: '#FFE4E6' },
+        // Status: success green, error red
+        emerald: { 50: '#F0FDF4', 100: '#DCFCE7', 200: '#BBF7D0', 300: '#86EFAC', 400: '#4ADE80', 500: '#16A34A', 600: '#15803D', 700: '#15803D', 800: '#166534', 900: '#14532D' },
+        rose: { 50: '#FEF2F2', 100: '#FEE2E2', 200: '#FECACA', 300: '#FCA5A5', 400: '#F87171', 500: '#EF4444', 600: '#DC2626', 700: '#B91C1C', 800: '#991B1B', 900: '#7F1D1D' },
       },
       fontFamily: {
         serif: ['"Inter"', 'system-ui', 'sans-serif'],
@@ -40,10 +45,10 @@ export default {
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       boxShadow: {
-        hair: '0 1px 0 rgba(255,255,255,.02) inset, 0 1px 2px rgba(0,0,0,.25)',
-        lift: '0 1px 2px rgba(0,0,0,.3), 0 14px 32px -16px rgba(0,0,0,.6)',
-        deep: '0 2px 6px rgba(0,0,0,.35), 0 32px 64px -28px rgba(0,0,0,.75)',
-        glow: '0 0 0 3px rgba(52,120,246,.18)',
+        hair: '0 1px 2px rgba(15,23,42,.05)',
+        lift: '0 1px 2px rgba(15,23,42,.05), 0 12px 28px -14px rgba(15,23,42,.16)',
+        deep: '0 2px 6px rgba(15,23,42,.06), 0 28px 56px -24px rgba(15,23,42,.24)',
+        glow: '0 0 0 3px rgba(29,78,216,.16)',
       },
       borderRadius: { xl2: '14px' },
       keyframes: {

@@ -126,7 +126,7 @@ function SupplierOverview({ s, recent, user }) {
         </Section>
         <Section title="Fulfilment completion">
           <div className="flex items-center gap-5">
-            <Ring value={done} size={104} tone="#22C55E" label="Fulfilment completion"><p className="tnum text-xl font-semibold text-heading">{done}%</p></Ring>
+            <Ring value={done} size={104} tone="#15803D" label="Fulfilment completion"><p className="tnum text-xl font-semibold text-heading">{done}%</p></Ring>
             <p className="text-sm text-slate">{s.completed} of {s.acceptedOffers} accepted offers delivered.</p>
           </div>
         </Section>

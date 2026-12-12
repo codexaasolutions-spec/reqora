@@ -114,7 +114,7 @@ export const Table = ({ head, children }) => (
   <div className="table-shell panel overflow-hidden">
     <div className="overflow-x-auto">
       <table className="w-full min-w-[680px]">
-        <thead className="border-b border-line bg-midnight-800/60"><tr>{head.map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
+        <thead className="border-b border-line bg-ivory"><tr>{head.map((h, i) => <th key={i} className="th">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-line [&>tr]:transition-colors [&>tr:hover]:bg-surface-2/50">{children}</tbody>
       </table>
     </div>

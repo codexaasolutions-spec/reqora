@@ -19,7 +19,7 @@ const ROLES = {
     cta: ['/buyer/requests/new', 'New request'],
   },
   seller: {
-    name: 'Seller Studio', accent: 'bg-brass', dot: 'bg-brass',
+    name: 'Seller Studio', accent: 'bg-teal', dot: 'bg-teal',
     groups: [
       ['Studio', [['/seller', 'Overview', LayoutDashboard, true]]],
       ['Catalogue', [['/seller/products', 'Products & inventory', Package]]],
@@ -30,7 +30,7 @@ const ROLES = {
     cta: ['/seller/products', 'Manage catalogue'],
   },
   supplier: {
-    name: 'Supplier Hub', accent: 'bg-emerald-500', dot: 'bg-emerald-400',
+    name: 'Supplier Hub', accent: 'bg-emerald-600', dot: 'bg-emerald-500',
     groups: [
       ['Hub', [['/supplier', 'Overview', LayoutDashboard, true]]],
       ['Sourcing', [['/supplier/requests', 'Opportunities', Inbox], ['/supplier/offers', 'My offers', Tag, true, ''], ['/supplier/offers?tab=accepted', 'Accepted work', CheckCircle2, true, 'tab=accepted']]],
@@ -81,7 +81,7 @@ export default function Layout() {
   const initials = (user.businessName || user.name).split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase();
 
   const sidebar = (
-    <div className="flex h-full flex-col border-r border-line bg-midnight-800">
+    <div className="flex h-full flex-col border-r border-line bg-surface">
       <div className="flex h-16 items-center border-b border-line px-5"><Link to="/"><Logo sub={R.name} /></Link></div>
       <nav className="no-scrollbar flex-1 space-y-6 overflow-y-auto px-3 py-5" aria-label="Dashboard">
         {R.groups.map(([g, items]) => (

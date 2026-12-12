@@ -108,7 +108,7 @@ export function CreateRequest() {
         <aside className="rfq-preview lg:sticky lg:top-24 lg:self-start">
           <p className="mb-3 tnum text-[10.5px] uppercase tracking-[.16em] text-ink-faint">Live preview · what sellers see</p>
           <div className="overflow-hidden rounded-xl border border-line bg-surface">
-            <div className="relative h-40 bg-midnight">
+            <div className="relative h-40 bg-cobalt-50">
               {preview ? <img src={preview} alt="" className="h-full w-full object-cover opacity-90" /> : <div className="hairline-grid-dark grid h-full place-items-center text-cobalt-300"><Glyph name="request" size={40} /></div>}
               <span className="absolute left-4 top-4"><Badge status="open" /></span>
             </div>

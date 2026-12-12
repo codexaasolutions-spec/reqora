@@ -211,12 +211,11 @@ export default function RequestDetail() {
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
             {isOwner && req.order && <Link to={`/buyer/orders/${req.order}`} className="btn-primary w-full py-3">View order &amp; tracking</Link>}
             {role === 'seller' && open && (
-              <div className="relative overflow-hidden rounded-xl border border-line bg-midnight p-5 text-white">
-                <div className="glow-brass absolute -right-10 -top-10 h-40 w-40" />
-                <span className="relative text-brass"><Glyph name="route" size={26} /></span>
-                <p className="relative mt-3 font-serif text-2xl">Can&apos;t supply this?</p>
-                <p className="relative mt-1 text-sm text-white/65">Escalate it so suppliers can source it. You choose the supplier and quote the buyer.</p>
-                <button className="btn-amber relative mt-4 w-full" onClick={() => setModal({ type: 'escalate' })}>Escalate to suppliers</button>
+              <div className="relative overflow-hidden rounded-xl border border-teal-100 bg-teal-50 p-5">
+                <span className="relative text-teal"><Glyph name="route" size={26} /></span>
+                <p className="relative mt-3 font-serif text-2xl text-heading">Can&apos;t supply this?</p>
+                <p className="relative mt-1 text-sm text-slate">Escalate it so suppliers can source it. You choose the supplier and quote the buyer.</p>
+                <button className="btn-teal relative mt-4 w-full" onClick={() => setModal({ type: 'escalate' })}>Escalate to suppliers</button>
               </div>)}
             {(isOwner || role === 'admin') && req.statusHistory?.length > 0 && <div className="panel p-5"><h3 className="mb-4 text-[15px] text-heading">Status history</h3><Timeline items={req.statusHistory} /></div>}
             {isOwner && !['ordered', 'completed', 'cancelled'].includes(req.status) && <button className="btn-danger w-full" onClick={() => setModal({ type: 'cancelReq' })}>Cancel request</button>}

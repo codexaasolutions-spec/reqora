@@ -1,6 +1,6 @@
 // Small dependency-free visualisations built from live dashboard figures.
 
-export function Ring({ value, size = 120, stroke = 10, label, tone = '#3478F6', track = '#24334B', children }) {
+export function Ring({ value, size = 120, stroke = 10, label, tone = '#1D4ED8', track = '#E2E8F0', children }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
   return (

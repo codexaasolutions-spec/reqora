@@ -62,7 +62,7 @@ export default function Products() {
       </div>
       <label className="flex cursor-pointer items-center justify-between text-sm font-medium text-heading">In stock only
         <span className="relative inline-flex"><input type="checkbox" className="peer sr-only" checked={draft.inStock} onChange={(e) => setDraft({ ...draft, inStock: e.target.checked })} />
-          <span className="h-5 w-9 rounded-full bg-line-strong transition-colors peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-heading transition-transform peer-checked:translate-x-4" /></span>
+          <span className="h-5 w-9 rounded-full bg-line-strong transition-colors peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform peer-checked:translate-x-4" /></span>
       </label>
       <div className="flex gap-2 border-t border-line pt-6"><button className="btn-primary flex-1">Apply</button><button type="button" className="btn-ghost" onClick={reset}>Reset</button></div>
     </form>
