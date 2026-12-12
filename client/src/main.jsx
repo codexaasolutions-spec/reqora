@@ -9,7 +9,7 @@ import './index.css';
 // Attach the web fonts after start-up so they never block the first paint (the stylesheet is preloaded in index.html).
 const fonts = document.createElement('link');
 fonts.rel = 'stylesheet';
-fonts.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap';
+fonts.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600&family=JetBrains+Mono:wght@400;500&display=swap';
 document.head.appendChild(fonts);
 
 ReactDOM.createRoot(document.getElementById('root')).render(

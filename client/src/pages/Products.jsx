@@ -6,29 +6,29 @@ import { money, img } from '../lib/api';
 import { State, Empty, Pager } from '../components/ui';
 import { RevealImg, Stagger, usePresence } from '../components/Motion';
 
+// Gallery-style product tile: photo first, then name, maker and price. No borders, no clutter.
 export const ProductCard = ({ p }) => {
   const low = p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5);
   return (
-    <Link to={`/products/${p._id}`} className="catalog-card product-card group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-colors hover:border-line-strong">
-      <div className="product-image relative aspect-square overflow-hidden bg-surface-2">
+    <Link to={`/products/${p._id}`} className="product-tile group block">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#F1F4F8]">
         {p.image
-          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" decoding="async" className="object-contain p-3" />
+          ? <RevealImg variant="soft" src={img(p.image)} alt={p.name} loading="lazy" decoding="async" className="object-cover" />
           : <div className="grid h-full place-items-center"><Package size={36} className="text-line-strong" /></div>}
-        {p.stock === 0 && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-heading">Sold out</span>}
-        {low && <span className="absolute left-3 top-3 rounded-md bg-ivory/90 px-2 py-1 text-[11px] font-medium text-brass-dark">Only {p.stock} left</span>}
+        {(p.stock === 0 || low) && <span className={`absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium shadow-sm ${p.stock === 0 ? 'text-heading' : 'text-brass-dark'}`}>{p.stock === 0 ? 'Sold out' : `Only ${p.stock} left`}</span>}
+        <span className="product-tile__cta">View product <ArrowRight size={13} /></span>
       </div>
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
-        <p className="truncate text-xs text-ink-faint">{[p.brand, p.category?.name].filter(Boolean).join(' · ') || 'Product'}</p>
-        <p className="mt-1 line-clamp-2 text-[14.5px] font-medium leading-snug text-heading">{p.name}</p>
-        <div className="mt-auto flex flex-col items-start gap-2 border-t border-line pt-4">
-          <p className="tnum text-[20px] font-semibold text-heading">{money(p.price)}</p>
-          {p.seller?.businessName && <p className="truncate text-[11.5px] text-ink-faint">{p.seller.businessName}</p>}
+      <div className="mt-4 flex items-start justify-between gap-4 px-0.5">
+        <div className="min-w-0">
+          <p className="truncate text-[14.5px] font-medium text-heading">{p.name}</p>
+          <p className="mt-1 truncate text-[13px] text-ink-faint">{p.brand || p.category?.name || p.seller?.businessName || 'REQORA seller'}</p>
         </div>
+        <p className="tnum shrink-0 text-[14.5px] font-semibold text-heading">{money(p.price)}</p>
       </div>
     </Link>
   );
 };
-export const ProductCardSkeleton = () => <div className="overflow-hidden rounded-xl border border-line"><div className="skeleton aspect-square rounded-none" /><div className="p-4"><div className="skeleton h-3 w-1/3" /><div className="skeleton mt-2 h-4 w-4/5" /><div className="skeleton mt-4 h-5 w-1/3" /></div></div>;
+export const ProductCardSkeleton = () => <div><div className="skeleton aspect-[4/5] rounded-[20px]" /><div className="mt-4 flex justify-between gap-4"><div className="flex-1"><div className="skeleton h-4 w-4/5" /><div className="skeleton mt-2 h-3 w-1/3" /></div><div className="skeleton h-4 w-16" /></div></div>;
 
 const SORTS = [['newest', 'Newest'], ['price_asc', 'Price: low to high'], ['price_desc', 'Price: high to low']];
 
