@@ -1,8 +1,7 @@
 import { Router } from 'express';
-import fs from 'fs';
 import { Category, Product, User, Offer } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
-import { upload, imageUrl } from '../middleware/upload.js';
+import { upload, imageUrl, removeUpload } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
 
 const r = Router();
@@ -80,7 +79,7 @@ r.patch('/products/:id/stock', protect, allow('seller'), wrap(async (req, res) =
 r.delete('/products/:id', protect, allow('seller'), wrap(async (req, res) => {
   const p = await ownProduct(req);
   if (await Offer.exists({ product: p._id })) { p.status = 'archived'; await p.save(); return res.json({ message: 'Product archived (it is referenced by offers)' }); }
-  if (p.image) fs.unlink(`.${p.image}`.replace('./uploads', 'uploads'), () => {});
+  if (p.image) removeUpload(p.image);
   await p.deleteOne();
   res.json({ message: 'Product deleted' });
 }));

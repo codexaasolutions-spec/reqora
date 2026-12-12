@@ -8,6 +8,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/auth.js';
+import { serveUpload } from './middleware/upload.js';
 import auth from './routes/auth.js';
 import catalog from './routes/catalog.js';
 import requests from './routes/requests.js';
@@ -31,6 +32,7 @@ app.use(express.json({ limit: '1mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 // Uploaded file names never change, so browsers can cache them for a long time.
 app.use('/uploads', express.static(path.join(here, '../uploads'), { maxAge: '30d', immutable: true }));
+app.get('/uploads/:name', serveUpload); // user uploads stored in MongoDB
 
 // Public catalogue reads are the same for every visitor: let browsers reuse them for a minute.
 app.use(['/api/public', '/api/categories', '/api/products'], (req, res, next) => {

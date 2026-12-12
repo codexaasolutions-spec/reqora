@@ -64,17 +64,18 @@ export function Stagger({ as: Tag = 'div', itemAs: Item = 'div', itemClassName =
 
 // Image that reveals when both loaded and visible. variant "mask" wipes up behind a clip, "soft" fades and settles.
 export function RevealImg({ variant = 'mask', className = '', wrapClassName = '', delay = 0, parallax = 0, ...img }) {
-  const wrap = useRef(null); const inner = useRef(null); const el = useRef(null);
+  const wrap = useRef(null); const inner = useRef(null);
+  // Visibility depends only on being on screen, never on load events, so a photo can't get stuck hidden.
   const on = useInView(wrap);
-  const [loaded, setLoaded] = useState(false);
-  useEffect(() => { if (el.current?.complete && el.current.naturalWidth) setLoaded(true); }, [img.src]);
-  // Safety net: once on screen, a photo is shown within 2.5s even if its load event was missed.
-  useEffect(() => { if (!on || loaded) return undefined; const t = setTimeout(() => setLoaded(true), 2500); return () => clearTimeout(t); }, [on, loaded]);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [img.src]);
   useParallax(wrap, inner, parallax);
   return (
-    <span ref={wrap} className={`img-reveal img-reveal--${variant} ${on && loaded ? 'is-in' : ''} ${wrapClassName}`} style={{ '--d': `${delay}ms` }}>
+    <span ref={wrap} className={`img-reveal img-reveal--${variant} ${on ? 'is-in' : ''} ${wrapClassName}`} style={{ '--d': `${delay}ms` }}>
       <span ref={inner} className="img-reveal__inner">
-        <img ref={el} {...img} alt={img.alt ?? ''} onLoad={(e) => { setLoaded(true); img.onLoad?.(e); }} onError={() => setLoaded(true)} className={className} />
+        {failed
+          ? <span className="img-missing" role="img" aria-label={img.alt || 'Image unavailable'} />
+          : <img {...img} alt={img.alt ?? ''} onError={(e) => { setFailed(true); img.onError?.(e); }} className={className} />}
       </span>
     </span>
   );
