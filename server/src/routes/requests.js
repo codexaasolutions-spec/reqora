@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { BuyerRequest, Offer, SourcingOffer, Order, Product, User, Category } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
-import { upload, imageUrl } from '../middleware/upload.js';
+import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex, notify, pushHistory } from '../utils/helpers.js';
 
 const r = Router();
@@ -18,7 +18,7 @@ r.post('/', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
   const doc = {
     ...pick(req.body, ['title', 'description', 'deliveryCity']),
     quantity: num(req.body.quantity, 'Quantity', { min: 1, integer: true }),
-    buyer: req.user._id, image: imageUrl(req.file),
+    buyer: req.user._id, image: pickImage(req),
   };
   if (req.body.budget) doc.budget = num(req.body.budget, 'Budget');
   if (req.body.category) {
@@ -99,7 +99,8 @@ r.patch('/:id', allow('buyer'), upload.single('image'), wrap(async (req, res) =>
   Object.assign(doc, pick(req.body, ['title', 'description', 'deliveryCity']));
   if (req.body.quantity) doc.quantity = num(req.body.quantity, 'Quantity', { min: 1, integer: true });
   if (req.body.budget !== undefined) doc.budget = req.body.budget === '' ? undefined : num(req.body.budget, 'Budget');
-  if (req.file) doc.image = imageUrl(req.file);
+  const image = pickImage(req);
+  if (image) doc.image = image;
   await doc.save();
   res.json({ request: doc });
 }));

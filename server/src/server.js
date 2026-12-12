@@ -1,10 +1,26 @@
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import app from './app.js';
+import { Product, BuyerRequest } from './models/index.js';
+import { demoUrl } from './utils/cloudinary.js';
+
+// One-time, idempotent: point bundled demo photos at their Cloudinary copies (CDN, survives redeploys).
+async function moveDemoImagesToCloudinary() {
+  if (!process.env.CLOUDINARY_CLOUD_NAME) return;
+  for (const Model of [Product, BuyerRequest]) {
+    const docs = await Model.find({ image: /^\/uploads\/demo\// }).select('image').lean();
+    for (const d of docs) {
+      const name = d.image.replace(/^\/uploads\/demo\//, '').replace(/\.[a-z]+$/i, '');
+      await Model.updateOne({ _id: d._id }, { image: demoUrl(name) });
+    }
+    if (docs.length) console.log(`Moved ${docs.length} ${Model.modelName} images to Cloudinary`);
+  }
+}
 
 mongoose.connect(env.mongoUri)
   .then(() => {
     console.log('MongoDB connected');
+    moveDemoImagesToCloudinary().catch((e) => console.error('Demo image move failed:', e.message));
     app.listen(env.port, () => console.log(`REQORA API running on http://localhost:${env.port}`));
   })
   .catch((e) => { console.error('MongoDB connection failed:', e.message); process.exit(1); });

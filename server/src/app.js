@@ -24,7 +24,7 @@ const app = express();
 app.set('trust proxy', 1); // Railway and similar hosts sit behind one proxy; keeps rate limits per real client IP.
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:'] } },
+  contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', 'blob:', 'https:'] } },
 }));
 app.use(cors({ origin: env.clientOrigin.split(','), credentials: true }));
 app.use(compression()); // gzip JSON, JS, CSS and HTML

@@ -4,6 +4,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { env } from './config/env.js';
 import * as M from './models/index.js';
+import { demoUrl } from './utils/cloudinary.js';
 
 const reset = process.argv.includes('--reset');
 // --auto runs on every "npm start": it seeds only when SEED_DEMO=true and the database has no users.
@@ -40,7 +41,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 const cats = await M.Category.insertMany(['Electronics', 'Furniture', 'Sports & Outdoor', 'Home Appliances', 'Fashion'].map((n) => ({ name: n, slug: slug(n) })));
 const C = Object.fromEntries(cats.map((c) => [c.name, c._id]));
 // Demo photos live in server/uploads/demo (Unsplash photos, free to use under the Unsplash License).
-const pic = (f) => `/uploads/demo/${f}.jpg`;
+const pic = (f) => (process.env.CLOUDINARY_CLOUD_NAME ? demoUrl(f) : `/uploads/demo/${f}.jpg`);
 await M.Product.insertMany([
   { seller: s1._id, name: 'Dell Inspiron 15 Laptop', description: 'Core i5, 8GB RAM, 512GB SSD, 15.6" FHD display.\nSlim aluminium body, backlit keyboard, 1-year warranty.', category: C.Electronics, brand: 'Dell', price: 145000, stock: 8, image: pic('laptop-silver') },
   { seller: s1._id, name: 'Apple MacBook Pro 14"', description: 'M3 chip, 16GB unified memory, 512GB SSD.\nLiquid Retina XDR display, up to 18 hours battery.', category: C.Electronics, brand: 'Apple', price: 489000, stock: 3, image: pic('macbook-pro') },

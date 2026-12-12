@@ -3,6 +3,7 @@ import { User, Category, Product, BuyerRequest, Offer, Order, Setting, AuditLog 
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, paging, escapeRegex, notify, audit } from '../utils/helpers.js';
 import { getSettings } from '../utils/settings.js';
+import { pickImage, removeUpload } from '../middleware/upload.js';
 
 const r = Router();
 r.use(protect, allow('admin'));
@@ -66,6 +67,18 @@ r.patch('/products/:id/status', wrap(async (req, res) => {
   if (!p) throw new ApiError(404, 'Product not found');
   await audit(req.user._id, 'product.status', String(p._id), { status: p.status });
   await notify(p.seller, 'product', `Your product "${p.name}" was ${p.status === 'active' ? 'reinstated' : 'suspended by an admin'}`, '/seller/products');
+  res.json({ product: p });
+}));
+
+// Sets a product's picture from a pasted https image URL (e.g. a Cloudinary link).
+r.patch('/products/:id/image', wrap(async (req, res) => {
+  const image = pickImage(req);
+  if (!image) throw new ApiError(400, 'Image URL is required');
+  const p = await Product.findById(req.params.id);
+  if (!p) throw new ApiError(404, 'Product not found');
+  const old = p.image; p.image = image; await p.save();
+  if (old && old !== image) removeUpload(old).catch(() => {});
+  await audit(req.user._id, 'product.image', String(p._id), { image });
   res.json({ product: p });
 }));
 

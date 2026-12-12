@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { errMsg, FILE_URL } from '../lib/api';
+import { errMsg, demoPhoto } from '../lib/api';
 import { Field } from '../components/ui';
 
 const Shell = ({ title, sub, children, aside, pic = 'work-desk' }) => (
@@ -15,7 +15,7 @@ const Shell = ({ title, sub, children, aside, pic = 'work-desk' }) => (
       </div>
     </div>
     <aside className="relative hidden overflow-hidden rounded-2xl border border-line bg-surface-2 lg:block">
-      <img src={`${FILE_URL}/uploads/demo/${pic}.jpg`} alt="" className="absolute inset-0 h-full w-full object-cover" />
+      <img src={demoPhoto(pic)} alt="" className="absolute inset-0 h-full w-full object-cover" />
       <div className="absolute inset-x-0 bottom-0 bg-ivory/95 p-8">{aside}</div>
     </aside>
   </div>

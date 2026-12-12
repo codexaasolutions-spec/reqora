@@ -10,13 +10,13 @@ import { Glyph } from '../components/Brand';
 function ProductForm({ product, cats, onDone }) {
   const toast = useToast();
   const [f, setF] = useState({ name: product?.name || '', description: product?.description || '', category: product?.category?._id || '', brand: product?.brand || '', price: product?.price ?? '', stock: product?.stock ?? '', lowStockThreshold: product?.lowStockThreshold ?? 5 });
-  const [file, setFile] = useState(null); const [busy, setBusy] = useState(false); const [preview, setPreview] = useState(product?.image ? img(product.image) : '');
+  const [file, setFile] = useState(null); const [url, setUrl] = useState(''); const [busy, setBusy] = useState(false); const [preview, setPreview] = useState(product?.image ? img(product.image) : '');
   useEffect(() => { if (!file) return undefined; const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const submit = async (e) => {
     e.preventDefault(); setBusy(true);
     try {
-      const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file);
+      const fd = new FormData(); Object.entries(f).forEach(([k, v]) => v !== '' && fd.append(k, v)); if (file) fd.append('image', file); else if (url.trim()) fd.append('imageUrl', url.trim());
       product ? await api.put(`/products/${product._id}`, fd) : await api.post('/products', fd);
       toast(product ? 'Product updated' : 'Product added'); onDone();
     } catch (x) { toast(errMsg(x), 'error'); } finally { setBusy(false); }
@@ -26,10 +26,11 @@ function ProductForm({ product, cats, onDone }) {
       <label className="group relative block aspect-square cursor-pointer overflow-hidden rounded-2xl border border-dashed border-line-strong bg-pearl transition hover:border-cobalt">
         {preview ? <img src={preview} alt="" className="h-full w-full object-cover" /> : <span className="flex h-full flex-col items-center justify-center gap-2 text-center text-xs text-slate"><ImagePlus size={22} className="text-cobalt" />Upload image</span>}
         {preview && <span className="absolute inset-x-2 bottom-2 rounded-lg bg-ivory/95 text-heading py-1 text-center text-[11px] font-semibold opacity-0 transition group-hover:opacity-100">Change image</span>}
-        <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFile(e.target.files[0] || null)} />
+        <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setFile(e.target.files[0] || null); setUrl(''); }} />
       </label>
       <div className="space-y-4">
         <Field label="Product name"><input className="input" required value={f.name} onChange={set('name')} /></Field>
+        <Field label="Or image URL" hint="Paste an https:// image link (e.g. Cloudinary)"><input className="input" type="url" placeholder="https://res.cloudinary.com/..." value={url} onChange={(e) => { setUrl(e.target.value); setFile(null); setPreview(e.target.value.trim() || (product?.image ? img(product.image) : '')); }} /></Field>
         <Field label="Description"><textarea className="input" rows={3} value={f.description} onChange={set('description')} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Category"><select className="input" required value={f.category} onChange={set('category')}><option value="">Select</option>{cats?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></Field>

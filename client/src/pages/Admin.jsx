@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Plus, Pencil, Trash2, Power, ShieldCheck, Ban, RotateCcw } from 'lucide-react';
+import { Search, Plus, Pencil, Trash2, Power, ShieldCheck, Ban, RotateCcw, ImagePlus } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
@@ -58,6 +58,8 @@ export function AdminProducts() {
   const [q, setQ] = useState(''); const [status, setStatus] = useState(''); const [page, setPage] = useState(1);
   const d = useFetch('/admin/products', { q: q || undefined, status: status || undefined, page });
   const set = async (p, s) => { try { await api.patch(`/admin/products/${p._id}/status`, { status: s }); toast(`Product ${s}`); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const [pic, setPic] = useState(null);
+  const savePic = async () => { try { await api.patch(`/admin/products/${pic.p._id}/image`, { imageUrl: pic.url.trim() }); toast('Image updated'); setPic(null); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   return (
     <>
       <PageHeader eyebrow="Marketplace" title="Product management" subtitle="Review listings and suspend any that break marketplace rules." />
@@ -69,10 +71,15 @@ export function AdminProducts() {
               <td className="td"><div className="flex items-center gap-3"><span className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-ivory-200 ring-1 ring-white/5">{p.image ? <img src={img(p.image)} alt="" className="h-full w-full object-cover" /> : <span className="grid h-full place-items-center text-ink-faint"><Glyph name="deliver" size={16} /></span>}</span>
                 <Link to={`/products/${p._id}`} className="max-w-[240px] truncate font-semibold text-heading hover:text-cobalt-700">{p.name}</Link></div></td>
               <td className="td text-slate">{p.seller?.businessName || p.seller?.name}</td><td className="td text-slate">{p.category?.name}</td><td className="td font-serif text-lg text-heading">{money(p.price)}</td><td className="td">{p.stock}</td><td className="td"><Badge status={p.status} /></td>
-              <td className="td"><div className="flex justify-end">{p.status === 'active' && <button className="btn-danger btn-sm" onClick={() => set(p, 'suspended')}><Ban size={13} /> Suspend</button>}{p.status === 'suspended' && <button className="btn-secondary btn-sm" onClick={() => set(p, 'active')}><RotateCcw size={13} /> Reinstate</button>}</div></td></tr>))}
+              <td className="td"><div className="flex justify-end gap-2"><button className="btn-secondary btn-sm" onClick={() => setPic({ p, url: p.image?.startsWith('http') ? p.image : '' })}><ImagePlus size={13} /> Image URL</button>{p.status === 'active' && <button className="btn-danger btn-sm" onClick={() => set(p, 'suspended')}><Ban size={13} /> Suspend</button>}{p.status === 'suspended' && <button className="btn-secondary btn-sm" onClick={() => set(p, 'active')}><RotateCcw size={13} /> Reinstate</button>}</div></td></tr>))}
         </Table>
         <Pager page={page} pages={d.data?.pages} onChange={setPage} />
       </State>
+      {pic && <Modal title={`Image for ${pic.p.name}`} onClose={() => setPic(null)}>
+        <Field label="Image URL" hint="https:// link, e.g. from Cloudinary"><input className="input" type="url" autoFocus placeholder="https://res.cloudinary.com/..." value={pic.url} onChange={(e) => setPic({ ...pic, url: e.target.value })} /></Field>
+        {pic.url.trim().startsWith('https://') && <img src={img(pic.url.trim(), 600)} alt="" className="mt-4 aspect-square w-40 rounded-xl object-cover ring-1 ring-line" />}
+        <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setPic(null)}>Cancel</button><button className="btn-primary" disabled={!pic.url.trim()} onClick={savePic}>Save</button></div>
+      </Modal>}
     </>
   );
 }

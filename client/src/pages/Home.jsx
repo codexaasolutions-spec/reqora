@@ -2,13 +2,13 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, ArrowUpRight, Search, FileText, MessageSquareQuote, Scale, Truck, Check } from 'lucide-react';
 import useFetch from '../lib/useFetch';
-import { money, FILE_URL, dateFmt } from '../lib/api';
+import { money, demoPhoto, dateFmt } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { ProductCard, ProductCardSkeleton } from './Products';
 import { CountUp, InView, Magnetic, Reveal, RevealImg, Stagger, useIndicator } from '../components/Motion';
 
-// Demo photography (server/uploads/demo).
-const photo = (f) => `${FILE_URL}/uploads/demo/${f}.jpg`;
+// Demo photography (Cloudinary CDN).
+const photo = (f) => demoPhoto(f);
 const CAT_PIC = { electronics: 'laptop-silver', furniture: 'lounge-chair', 'sports-outdoor': 'dumbbells', 'home-appliances': 'coffee-station', fashion: 'running-shoes' };
 
 export default function Home() {

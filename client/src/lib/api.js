@@ -28,7 +28,18 @@ api.interceptors.response.use((r) => { settle(r.config); return r; }, (error) =>
 });
 
 export const errMsg = (e) => e?.response?.data?.message || (e?.code === 'ERR_NETWORK' ? 'Cannot reach the server. Is the API running?' : e?.message || 'Something went wrong');
-export const img = (path) => (path ? (path.startsWith('http') ? path : FILE_URL + path) : null);
+// Images are served from Cloudinary's CDN. Bundled demo photos map to their Cloudinary copies, and
+// Cloudinary links get automatic format/quality and a size cap so pages download far less.
+export const CLOUD = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'd3hsquea';
+const cdn = (url, w) => url.replace(/\/image\/upload\/(?!(?:[a-z]_[^/]*,?)+\/)/, `/image/upload/f_auto,q_auto,c_limit,w_${w}/`);
+export const demoPhoto = (name, w = 1000) => cdn(`https://res.cloudinary.com/${CLOUD}/image/upload/reqora/demo/${name}.jpg`, w);
+export const img = (path, w = 1000) => {
+  if (!path) return null;
+  const demo = path.match(/^\/uploads\/demo\/([\w-]+)\.jpg$/);
+  if (demo) return demoPhoto(demo[1], w);
+  if (path.startsWith('http')) return path.includes('res.cloudinary.com') ? cdn(path, w) : path;
+  return FILE_URL + path;
+};
 export const money = (n) => (n === undefined || n === null ? '-' : 'Rs ' + Number(n).toLocaleString('en-PK'));
 export const dateFmt = (d) => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
 export const label = (s) => (s ? s.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : '');

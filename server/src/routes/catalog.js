@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { Category, Product, User, Offer } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
-import { upload, imageUrl, removeUpload } from '../middleware/upload.js';
+import { upload, pickImage, removeUpload } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
 
 const r = Router();
@@ -49,7 +49,7 @@ function productFields(body) {
 r.post('/products', protect, allow('seller'), upload.single('image'), wrap(async (req, res) => {
   required(req.body, ['name', 'category', 'price', 'stock']);
   if (!(await Category.exists({ _id: req.body.category, active: true }))) throw new ApiError(400, 'Choose a valid category');
-  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: imageUrl(req.file) });
+  const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req) });
   res.status(201).json({ product: p });
 }));
 
@@ -64,7 +64,8 @@ r.put('/products/:id', protect, allow('seller'), upload.single('image'), wrap(as
   const p = await ownProduct(req);
   Object.assign(p, productFields(req.body));
   if (req.body.status && ['active', 'archived'].includes(req.body.status) && p.status !== 'suspended') p.status = req.body.status;
-  if (req.file) p.image = imageUrl(req.file);
+  const image = pickImage(req);
+  if (image) p.image = image;
   await p.save();
   res.json({ product: p });
 }));
