@@ -2,23 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getAIConfig } from '../src/config/ai.js';
 import { chatReply, validateChat, parseChatPlan, detectChatLanguage, CHAT_TEXT } from '../src/utils/chatbot.js';
-import { ownOrderFilter, chatbotProducts, chatbotOrders } from '../src/routes/ai.js';
+import { ownOrderFilter, chatbotProducts, chatbotOrders, sanitizeExtraction } from '../src/routes/ai.js';
 import { Product, Order, User } from '../src/models/index.js';
-import { completeChat } from '../src/utils/ai-provider.js';
 
 const user = { _id: 'owner-id', role: 'buyer' };
 const input = (message = 'Find a laptop') => validateChat({ message });
 const plan = (intent, extras = {}) => JSON.stringify({ intent, query: 'laptop', reply: 'How can I help?', language: 'en', ...extras });
-const configured = { provider: 'openai', model: 'configured-model', key: 'test-only', url: 'https://api.openai.com/v1/chat/completions' };
+const configured = { key: 'test-only', model: 'claude-sonnet-5-5', fastModel: 'claude-haiku-5-5' };
 
-test('provider and model must both be configured; provider keys never cross over', () => {
+test('AI is configured only by ANTHROPIC_API_KEY; models come from config', () => {
   assert.equal(getAIConfig({}), null);
-  assert.equal(getAIConfig({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test-only' }), null);
-  assert.equal(getAIConfig({ AI_PROVIDER: 'xai', AI_MODEL: 'chosen', OPENAI_API_KEY: 'test-only' }), null);
-  for (const [provider, key] of [['anthropic', 'ANTHROPIC_API_KEY'], ['openai', 'OPENAI_API_KEY'], ['xai', 'XAI_API_KEY'], ['gemini', 'GEMINI_API_KEY']]) {
-    assert.equal(getAIConfig({ AI_PROVIDER: provider, AI_MODEL: 'chosen', [key]: 'test-only' }).model, 'chosen');
-  }
-  assert.equal(getAIConfig({ AI_PROVIDER: 'unknown', AI_MODEL: 'chosen' }), null);
+  assert.equal(getAIConfig({ OPENAI_API_KEY: 'test-only' }), null);
+  assert.deepEqual(getAIConfig({ ANTHROPIC_API_KEY: 'test-only' }), configured);
 });
 
 test('input and history are bounded and system roles cannot be injected', () => {
@@ -99,27 +94,18 @@ test('private order results exclude addresses, messages and other customers', as
   assert.deepEqual(await chatbotOrders(user), [{ id: 'o', orderNumber: 'RQ-REAL', status: 'shipped', paymentStatus: 'paid', total: 900, link: '/buyer/orders/o' }]);
 });
 
-test('compatible providers use configured model, correct credentials and abort signal', async (t) => {
-  const signal = new AbortController().signal;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    assert.equal(url, configured.url);
-    assert.equal(options.signal, signal);
-    assert.equal(options.headers.Authorization, 'Bearer test-only');
-    const body = JSON.parse(options.body);
-    assert.equal(body.model, configured.model);
-    assert.equal(body.messages[0].role, 'system');
-    assert.equal(body.max_completion_tokens, 600);
-    return { ok: true, json: async () => ({ choices: [{ message: { content: 'reply' } }] }) };
-  });
-  assert.equal(await completeChat(configured, 'system', [{ role: 'user', content: 'hello' }], signal), 'reply');
+test('request extraction output is sanitised against real categories', () => {
+  const cats = [{ _id: 'c1', name: 'Laptops' }];
+  const out = sanitizeExtraction({ title: '  Dell   laptop ', category: 'laptops', brand: 'Dell', condition: 'any', quantity: 2, minBudget: 90000, maxBudget: 50000, specs: [{ label: 'RAM', value: '16GB' }, { label: '', value: 'x' }], deliveryCity: 'Lahore' }, cats);
+  assert.deepEqual(out, { title: 'Dell laptop', category: { id: 'c1', name: 'Laptops' }, brand: 'Dell', condition: null, quantity: 2, minBudget: 50000, maxBudget: 90000, specs: [{ label: 'RAM', value: '16GB' }], deliveryCity: 'Lahore' });
+  assert.equal(sanitizeExtraction({ category: 'Invented', quantity: -1, maxBudget: 'a lot' }, cats).category, null);
 });
 
-test('chat endpoint requires auth, bounds inputs, degrades without AI and limits each user', async (t) => {
-  const previous = process.env.AI_PROVIDER;
-  process.env.AI_PROVIDER = '';
-  t.after(() => { if (previous === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = previous; });
-  let suspended = false;
-  t.mock.method(User, 'findById', async (_id) => ({ ...user, _id, status: suspended ? 'suspended' : 'active' }));
+test('chat endpoint allows guests, bounds inputs, degrades without AI and limits each user', async (t) => {
+  const previous = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = '';
+  t.after(() => { if (previous === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = previous; });
+  t.mock.method(User, 'findById', async (_id) => ({ ...user, _id, status: 'active' }));
   const { default: app } = await import('../src/app.js');
   const { signToken } = await import('../src/middleware/auth.js');
   const server = app.listen(0, '127.0.0.1');
@@ -127,10 +113,12 @@ test('chat endpoint requires auth, bounds inputs, degrades without AI and limits
   t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
   const url = `http://127.0.0.1:${server.address().port}/api/ai/chat`;
   const call = (token, message = 'Hello') => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token && { Authorization: `Bearer ${token}` }) }, body: JSON.stringify({ message }) });
-  assert.equal((await call()).status, 401);
+  const guest = await call();
+  assert.equal(guest.status, 200);
+  assert.equal((await guest.json()).code, 'AI_UNAVAILABLE');
   const token = signToken(user);
   assert.equal((await call(token, 'x'.repeat(1201))).status, 400);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 19; i++) {
     const response = await call(token);
     assert.equal(response.status, 200);
     assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -140,6 +128,4 @@ test('chat endpoint requires auth, bounds inputs, degrades without AI and limits
   assert.equal(throttled.status, 429);
   assert.equal((await throttled.json()).code, 'AI_RATE_LIMIT');
   assert.equal((await call(signToken({ _id: 'another-user', role: 'buyer' }))).status, 200, 'rate limit is per authenticated user');
-  suspended = true;
-  assert.equal((await call(token)).status, 403);
 });

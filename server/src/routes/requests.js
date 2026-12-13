@@ -80,6 +80,24 @@ r.get('/mine', allow('buyer'), wrap(async (req, res) => {
   res.json({ items: items.map((i) => ({ ...shape(i, req.user), pendingOffers: map[String(i._id)] || 0 })), total, page, pages: Math.ceil(total / limit) });
 }));
 
+// ---- Seller match score (deterministic, explained) ----
+// 40 category, 25 brand, 20 keyword overlap with own listings, 15 enough stock. Reasons are shown to the seller.
+const words = (t) => new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+export function matchRequest(reqDoc, products) {
+  const cat = String(reqDoc.category?._id || reqDoc.category || '');
+  const inCat = products.filter((p) => String(p.category) === cat);
+  const brand = String(reqDoc.brand || '').toLowerCase().trim();
+  const want = words(reqDoc.title);
+  let score = 0; const reasons = [];
+  if (cat && inCat.length) { score += 40; reasons.push('You sell in this category'); }
+  if (brand && products.some((p) => String(p.brand || '').toLowerCase().trim() === brand)) { score += 25; reasons.push(`You list ${reqDoc.brand}`); }
+  let best = null; let overlap = 0;
+  for (const p of products) { const n = [...words(p.name)].filter((w) => want.has(w)).length; if (n > overlap) { overlap = n; best = p; } }
+  if (best && want.size) { score += Math.round(20 * Math.min(1, overlap / Math.min(want.size, 3))); reasons.push(`Similar to your listing "${best.name}"`); }
+  if ((best || inCat[0]) && [best, ...inCat].some((p) => p && p.stock >= (reqDoc.quantity || 1))) { score += 15; reasons.push('Enough stock for the quantity'); }
+  return { score, reasons };
+}
+
 // ---- Seller / supplier feed ----
 // Buyers see the community feed (other buyers' open requests) to save or join them.
 r.get('/feed', allow('seller', 'supplier', 'buyer'), wrap(async (req, res) => {
@@ -94,11 +112,16 @@ r.get('/feed', allow('seller', 'supplier', 'buyer'), wrap(async (req, res) => {
   }
   if (req.query.category) filter.category = req.query.category;
   if (req.query.q) filter.$or = ['title', 'description'].map((f) => ({ [f]: new RegExp(escapeRegex(req.query.q), 'i') }));
-  const [items, total] = await Promise.all([
+  const bestSort = role === 'seller' && req.query.sort === 'best';
+  const myProducts = role === 'seller' ? await Product.find({ seller: req.user._id, status: 'active' }).select('name brand category stock').limit(300).lean() : [];
+  let [items, total] = await Promise.all([
     // Buyer identity and address are never exposed in the feed.
-    BuyerRequest.find(filter).select('-statusHistory').populate('category', 'name').sort('-createdAt').skip(skip).limit(limit).lean(),
+    // "Best match" ranks the 200 newest visible requests by match score, then pages through them.
+    BuyerRequest.find(filter).select('-statusHistory').populate('category', 'name').sort('-createdAt').skip(bestSort ? 0 : skip).limit(bestSort ? 200 : limit).lean(),
     BuyerRequest.countDocuments(filter),
   ]);
+  if (role === 'seller') items = items.map((i) => ({ ...i, match: matchRequest(i, myProducts) }));
+  if (bestSort) { total = Math.min(total, items.length); items = items.sort((a, b) => b.match.score - a.match.score).slice(skip, skip + limit); }
   const ids = items.map((i) => i._id);
   const counts = await Offer.aggregate([{ $match: { request: { $in: ids }, status: 'pending' } }, { $group: { _id: '$request', n: { $sum: 1 } } }]);
   const offerCount = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));

@@ -58,6 +58,16 @@ const UR = {
   'AI can make mistakes. Verify details on the product or order page.': 'AI سے غلطی ہو سکتی ہے۔ مصنوعات یا آرڈر کے صفحے پر تفصیلات کی تصدیق کریں۔',
   'AI unavailable right now. Please use the links below or try again later.': 'فی الحال AI دستیاب نہیں ہے۔ نیچے دیے گئے لنکس استعمال کریں یا بعد میں کوشش کریں۔',
   'Too many messages. Please wait a minute and try again.': 'پیغامات کی حد پوری ہو گئی ہے۔ ایک منٹ بعد کوشش کریں۔',
+  'Too many messages. Please wait a few minutes and try again.': 'پیغامات کی حد پوری ہو گئی ہے۔ چند منٹ بعد کوشش کریں۔',
+  'to ask about your own orders.': 'تاکہ اپنے آرڈرز کے بارے میں پوچھ سکیں۔',
+  'Fill details with AI': 'AI سے تفصیلات بھریں',
+  'Understanding your request…': 'آپ کی درخواست سمجھی جا رہی ہے…',
+  'AI is unavailable right now. Fill the details yourself.': 'فی الحال AI دستیاب نہیں۔ تفصیلات خود بھریں۔',
+  'Apply selected': 'منتخب لاگو کریں',
+  'Why this order?': 'یہ ترتیب کیوں؟',
+  'Best match': 'بہترین مطابقت',
+  'Not enough data yet': 'ابھی کافی ڈیٹا نہیں',
+  'Estimate based on past requests': 'پچھلی درخواستوں پر مبنی اندازہ',
 
 };
 export default UR;

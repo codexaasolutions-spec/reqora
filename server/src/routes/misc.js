@@ -101,6 +101,20 @@ dashboard.get('/insights', allow('seller'), wrap(async (req, res) => {
     BuyerRequest.find({ status: { $in: ['open', 'offers_received'] }, category: { $in: myCats } }).select('title quantity budget createdAt category').populate('category', 'name').sort('-createdAt').limit(6).lean(),
     Order.aggregate([{ $match: { seller: u, status: { $ne: 'cancelled' } } }, { $group: { _id: null, total: { $sum: '$total' }, n: { $sum: 1 } } }]),
   ]);
+  // Trend: same categories, previous 30 days. Forecast: 4-week moving average, only with 8+ weeks of history.
+  const since60 = new Date(Date.now() - 60 * 86400000);
+  const prev = await BuyerRequest.aggregate([{ $match: { createdAt: { $gte: since60, $lt: since30 }, category: { $in: demand.map((d) => d._id) } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]);
+  const WEEK = 7 * 86400000; const now = Date.now();
+  const [first, recent] = await Promise.all([
+    BuyerRequest.findOne({ category: { $in: myCats } }).sort('createdAt').select('createdAt').lean(),
+    BuyerRequest.find({ category: { $in: myCats }, createdAt: { $gte: new Date(now - 12 * WEEK) } }).select('createdAt').limit(5000).lean(),
+  ]);
+  let forecast = null;
+  if (first && now - new Date(first.createdAt).getTime() >= 8 * WEEK) {
+    const weeks = Array.from({ length: 12 }, (_, i) => ({ weeksAgo: 11 - i, requests: 0 }));
+    recent.forEach((x) => { const ago = Math.floor((now - new Date(x.createdAt).getTime()) / WEEK); if (ago < 12) weeks[11 - ago].requests += 1; });
+    forecast = { weeks, nextWeek: Math.round(weeks.slice(-4).reduce((t, w) => t + w.requests, 0) / 4 * 10) / 10, method: '4-week moving average of requests in your categories' };
+  }
   const cats = await Category.find({ _id: { $in: demand.map((d) => d._id).filter(Boolean) } }).select('name').lean();
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(start); d.setMonth(start.getMonth() + i); const key = d.toISOString().slice(0, 7);
@@ -111,8 +125,8 @@ dashboard.get('/insights', allow('seller'), wrap(async (req, res) => {
     months, totalSales: totals[0]?.total || 0, totalOrders: totals[0]?.n || 0,
     mix: mix.map((m) => ({ status: m._id, count: m.n })),
     top: top.map((t) => ({ title: t._id, units: t.units, revenue: t.revenue })),
-    demand: demand.map((d) => ({ category: cats.find((c) => String(c._id) === String(d._id))?.name || 'Uncategorised', requests: d.n, quantity: d.qty, mine: myCats.some((c) => String(c) === String(d._id)) })),
-    matching,
+    demand: demand.map((d) => ({ category: cats.find((c) => String(c._id) === String(d._id))?.name || 'Uncategorised', requests: d.n, previous: prev.find((x) => String(x._id) === String(d._id))?.n || 0, quantity: d.qty, mine: myCats.some((c) => String(c) === String(d._id)) })),
+    matching, forecast,
   });
 }));
 

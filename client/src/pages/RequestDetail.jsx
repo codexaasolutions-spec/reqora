@@ -156,6 +156,13 @@ export default function RequestDetail() {
                     {showCompare && <Tabs value={view} onChange={setView} items={[['compare', 'Compare'], ['cards', 'Details']]} />}
                   </div>
                 </div>
+                {(isOwner || role === 'admin') && pendingList.length > 1 && <details className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
+                  <summary className="cursor-pointer font-medium text-heading">Why this order?</summary>
+                  <p className="mt-2 text-xs text-slate">Recommended = 40 points for total price, 30 for delivery time and 30 for seller rating. The cheapest and fastest offers get full points; sellers without ratings count as 3/5.</p>
+                  <div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-start text-ink-faint"><th className="py-1 pe-3 text-start font-medium">Seller</th><th className="py-1 pe-3 text-end font-medium">Price /40</th><th className="py-1 pe-3 text-end font-medium">Delivery /30</th><th className="py-1 pe-3 text-end font-medium">Rating /30</th><th className="py-1 text-end font-medium">Total</th></tr></thead>
+                    <tbody>{[...pendingList].sort(SORTERS.recommended).map((o) => { const pr = 40 * norm(o.price * o.quantity, lo, hi); const dl = 30 * norm(o.deliveryDays, dlo, dhi); const rt = 30 * ((o.sellerRating?.count ? o.sellerRating.avg : 3) / 5); return (
+                      <tr key={o._id} className="border-t border-line"><td className="py-1.5 pe-3 text-heading">{o.seller?.businessName || o.seller?.name}{!o.sellerRating?.count && <span className="text-ink-faint"> (unrated)</span>}</td><td className="tnum py-1.5 pe-3 text-end">{pr.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{dl.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{rt.toFixed(1)}</td><td className="tnum py-1.5 text-end font-semibold text-heading">{(pr + dl + rt).toFixed(1)}</td></tr>); })}</tbody></table></div>
+                </details>}
                 <State f={offers} empty={offers.data && !list.length && <Empty title={role === 'seller' ? 'You have not made an offer' : 'No offers yet'} hint={role === 'seller' ? 'Submit an offer below.' : 'Sellers will see your request and respond. You will be notified.'} />}>
                   {showCompare && view === 'compare' ? (
                     <div className="request-detail-panel panel overflow-hidden">

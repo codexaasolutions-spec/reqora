@@ -9,9 +9,9 @@ import { Stagger } from '../components/Motion';
 // Open buyer requests (seller) or sourcing opportunities (supplier).
 export default function Feed() {
   const { user } = useAuth();
-  const [q, setQ] = useState(''); const [category, setCategory] = useState(''); const [page, setPage] = useState(1);
+  const [q, setQ] = useState(''); const [category, setCategory] = useState(''); const [page, setPage] = useState(1); const [sort, setSort] = useState('newest');
   const cats = useFetch('/categories');
-  const d = useFetch('/requests/feed', { q: q || undefined, category: category || undefined, page });
+  const d = useFetch('/requests/feed', { q: q || undefined, category: category || undefined, page, sort: sort === 'best' ? 'best' : undefined });
   const sup = user.role === 'supplier';
   return (
     <>
@@ -23,6 +23,7 @@ export default function Feed() {
           {[{ _id: '', name: 'All' }, ...(cats.data?.items || [])].map((c) => (
             <button key={c._id} onClick={() => { setCategory(c._id); setPage(1); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${category === c._id ? 'bg-cobalt text-white' : 'text-slate hover:bg-ivory-200'}`}>{c.name}</button>))}
         </div>
+        {!sup && <select className="input w-auto shrink-0 py-2 text-sm" aria-label="Sort requests" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}><option value="newest">Newest</option><option value="best">Best match</option></select>}
       </div>
       <State f={d} empty={d.data && !d.data.items.length && <Empty title={sup ? 'No open opportunities' : 'No requests to show'} hint={sup ? 'Escalated requests appear here when sellers cannot supply them.' : 'New buyer requests will appear here.'} />}>
         <Stagger replay={d.data?.items.map((r) => r._id).join()} step={45} className="grid gap-4 xl:grid-cols-2" itemClassName="[&>*]:h-full">{d.data?.items.map((r) => <RequestCard key={r._id} request={r} to={`/${user.role}/requests/${r._id}`} sourcing={sup} />)}</Stagger>

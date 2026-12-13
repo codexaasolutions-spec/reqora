@@ -32,3 +32,16 @@ export const errorHandler = (err, _req, res, _next) => {
   if (status >= 500) console.error(err);
   res.status(status).json({ message: status >= 500 ? 'Something went wrong on the server' : err.message });
 };
+
+// Signs the user in when a valid token is sent; otherwise continues as a guest (never rejects).
+export const optionalAuth = async (req, _res, next) => {
+  const header = req.headers.authorization || '';
+  if (header.startsWith('Bearer ')) {
+    try {
+      const payload = jwt.verify(header.slice(7), env.jwtSecret);
+      const user = await User.findById(payload.id);
+      if (user && user.status !== 'suspended') req.user = user;
+    } catch { /* expired or invalid token: treat as guest */ }
+  }
+  next();
+};

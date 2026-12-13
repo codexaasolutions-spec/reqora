@@ -42,7 +42,7 @@ function ChatSession({ user }) {
 
   const send = async (message = draft) => {
     const text = message.trim();
-    if (!text || text.length > 1200 || busy || !user) return;
+    if (!text || text.length > 1200 || busy) return;
     const controller = new AbortController(); active.current = controller;
     const history = messages.filter((m) => m.available !== false).slice(-6).map((m) => ({ role: m.role, content: m.content.slice(0, 1200) }));
     setMessages((old) => [...old.slice(-18), { role: 'user', content: text }]); setDraft(''); setBusy(true);
@@ -51,7 +51,7 @@ function ChatSession({ user }) {
       setMessages((old) => [...old, { role: 'assistant', content: data.reply, products: data.products || [], orders: data.orders || [], available: data.available }]);
     } catch (error) {
       if (controller.signal.aborted) return;
-      const key = error.response?.status === 429 ? 'Too many messages. Please wait a minute and try again.' : error.response?.status === 401 ? 'Sign in to use the AI assistant.' : UNAVAILABLE;
+      const key = error.response?.status === 429 ? 'Too many messages. Please wait a few minutes and try again.' : UNAVAILABLE;
       setMessages((old) => [...old, { role: 'assistant', content: t(key), available: false }]);
     } finally {
       if (active.current === controller) { active.current = null; setBusy(false); }
@@ -59,7 +59,7 @@ function ChatSession({ user }) {
   };
   const reset = () => { active.current?.abort(); active.current = null; setBusy(false); setMessages([]); setDraft(''); input.current?.focus(); };
   const close = () => setOpen(false);
-  const prompts = ['Help me find a product', 'How do I post a request?', 'Show my latest orders'];
+  const prompts = ['Help me find a product', 'How do I post a request?', ...(user ? ['Show my latest orders'] : [])];
 
   return createPortal(<>
     <button ref={launcher} type="button" onClick={() => setOpen(true)} className="chatbot-launcher" aria-label={t('Open AI assistant')} aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? 'reqora-assistant' : undefined}><Bot size={23} /><span className="hidden sm:inline">{t('Ask REQORA')}</span></button>
@@ -77,7 +77,7 @@ function ChatSession({ user }) {
             <h3 className="text-xl">{t('How can I help?')}</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate">{t('Find products, prepare requests and check your own orders.')}</p>
             <p className="mt-3 text-xs leading-relaxed text-ink-faint">{t('Messages are sent to the configured AI provider. Do not share passwords or payment details.')}</p>
-            {!user ? <Link onClick={close} to="/login" className="btn-primary mt-5 w-full">{t('Sign in to use the AI assistant.')}</Link> : <div className="mt-5 grid gap-2">{prompts.map((prompt) => <button key={prompt} type="button" onClick={() => send(t(prompt))} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3 text-start text-xs text-heading hover:border-ai">{t(prompt)}<ArrowUpRight size={14} className="shrink-0 text-ai" /></button>)}</div>}
+            {!user && <p className="mt-3 text-xs text-slate"><Link onClick={close} to="/login" className="link">{t('Sign in')}</Link> {t('to ask about your own orders.')}</p>}<div className="mt-5 grid gap-2">{prompts.map((prompt) => <button key={prompt} type="button" onClick={() => send(t(prompt))} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-3 text-start text-xs text-heading hover:border-ai">{t(prompt)}<ArrowUpRight size={14} className="shrink-0 text-ai" /></button>)}</div>
           </div>}
           {messages.map((message, i) => <div key={i} className={`mb-4 flex ${message.role === 'user' ? 'justify-end' : 'justify-start'}`}>
             <div className={`max-w-[92%] rounded-xl p-3 text-sm ${message.role === 'user' ? 'bg-ai text-white' : 'border border-line bg-surface-2 text-ink'}`}>
@@ -91,10 +91,10 @@ function ChatSession({ user }) {
         </div>
         <footer className="shrink-0 border-t border-line bg-surface p-4">
           <div className="mb-3 flex flex-wrap gap-x-4 gap-y-2 text-xs"><Link to="/products" onClick={close} className="link">{t('Browse products')}</Link><Link to={user?.role === 'buyer' ? '/buyer/requests/new' : '/how-it-works'} onClick={close} className="link">{t('Request guidance')}</Link>{user && <Link to={`/${user.role}/orders`} onClick={close} className="link">{t('Orders')}</Link>}</div>
-          {user && <form onSubmit={(event) => { event.preventDefault(); send(); }} className="flex items-end gap-2">
+          <form onSubmit={(event) => { event.preventDefault(); send(); }} className="flex items-end gap-2">
             <textarea ref={input} value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={1200} rows={2} className="input min-h-0 resize-none" placeholder={t('Ask about REQORA...')} aria-label={t('Message the assistant')} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); } }} />
             <button disabled={busy || !draft.trim()} type="submit" className="btn bg-ai px-3 text-white hover:bg-ai-dark" aria-label={t('Send message')}><Send size={18} /></button>
-          </form>}
+          </form>
           <p className="mt-2 text-[10px] leading-relaxed text-ink-faint">{t('AI can make mistakes. Verify details on the product or order page.')}</p>
         </footer>
       </section>

@@ -11,6 +11,7 @@ export const CHAT_TEXT = {
     noOrders: 'No orders are available for your account here. Use your workspace to review your activity.',
     request: 'To request quotations, describe the product, specifications, quantity, budget and delivery city. Review and submit the request yourself.',
     help: 'I can help you find products, prepare a sourcing request or view your latest orders. What would you like to do?',
+    signIn: 'Sign in to see your orders. You can still search products and learn how requests work.',
   },
   ur: {
     unavailable: 'فی الحال AI دستیاب نہیں ہے۔ آپ معمول کے مطابق مصنوعات دیکھ سکتے ہیں، درخواست دے سکتے ہیں اور آرڈرز سنبھال سکتے ہیں۔',
@@ -20,6 +21,7 @@ export const CHAT_TEXT = {
     noOrders: 'یہاں آپ کے اکاؤنٹ کے کوئی آرڈرز دستیاب نہیں ہیں۔ اپنی سرگرمی ورک اسپیس میں دیکھیں۔',
     request: 'قیمتوں کی پیشکش کے لیے مصنوعات، تفصیلات، مقدار، بجٹ اور ترسیل کا شہر لکھیں۔ درخواست خود دیکھ کر جمع کریں۔',
     help: 'میں مصنوعات تلاش کرنے، سورسنگ کی درخواست تیار کرنے یا آپ کے تازہ آرڈرز دیکھنے میں مدد کر سکتا ہوں۔ آپ کیا کرنا چاہتے ہیں؟',
+    signIn: 'اپنے آرڈرز دیکھنے کے لیے سائن اِن کریں۔ آپ پھر بھی مصنوعات تلاش کر سکتے ہیں۔',
   },
   roman: {
     unavailable: 'Abhi AI dastiyab nahi hai. Aap products dekh sakte hain, request post kar sakte hain aur orders mamool ke mutabiq manage kar sakte hain.',
@@ -29,6 +31,7 @@ export const CHAT_TEXT = {
     noOrders: 'Yahan aap ke account ke orders dastiyab nahi hain. Apni activity workspace mein dekhein.',
     request: 'Quotation ke liye product, specifications, quantity, budget aur delivery shehar likhein. Request khud review karke submit karein.',
     help: 'Main products dhoondne, sourcing request tayyar karne aur aap ke taaza orders dekhne mein madad kar sakta hoon. Aap kya karna chahte hain?',
+    signIn: 'Apne orders dekhne ke liye sign in karein. Products aap phir bhi search kar sakte hain.',
   },
 };
 
@@ -55,6 +58,11 @@ export function parseChatPlan(text) {
   return plan;
 }
 
+const PLAN_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['intent', 'query', 'reply', 'language'],
+  properties: { intent: { type: 'string', enum: ['help', 'products', 'orders', 'request'] }, query: { type: 'string' }, reply: { type: 'string' }, language: { type: 'string', enum: ['en', 'ur', 'roman'] } },
+};
+
 const SYSTEM = `You are REQORA's multilingual marketplace assistant. Understand English, Urdu and Roman Urdu and reply in the language of the latest user message. Only help with REQORA.
 Return ONLY JSON: {"intent":"help|products|orders|request","query":"short product search in English or empty","reply":"brief helpful response","language":"en|ur|roman"}.
 Use products intent for ANY product, availability, stock, pricing, recommendation or product comparison question. Extract a concise searchable product name into query, resolving follow-ups from history. Use orders intent for ANY order, payment or tracking status question. Use request intent for help posting a quotation request. Never create, cancel, accept, pay or modify anything.
@@ -69,7 +77,7 @@ export async function chatReply(input, user, dependencies) {
   let timer;
   try {
     const work = async () => {
-      const text = await (dependencies?.complete || completeChat)(config, `${SYSTEM}\nSigned-in role: ${user.role}. Preferred language: ${input.language}.`, [...input.history, { role: 'user', content: input.message }], controller.signal);
+      const text = await (dependencies?.complete || completeChat)(config, `${SYSTEM}\nSigned-in role: ${user?.role || 'guest (not signed in)'}. Preferred language: ${input.language}.`, [...input.history, { role: 'user', content: input.message }], controller.signal, PLAN_SCHEMA);
       controller.signal.throwIfAborted();
       const plan = parseChatPlan(text);
       const copy = CHAT_TEXT[plan.language];
@@ -78,8 +86,8 @@ export async function chatReply(input, user, dependencies) {
         response.products = plan.query.trim() ? await dependencies.products(plan.query.trim()) : [];
         response.reply = response.products.length ? copy.products : copy.empty;
       } else if (plan.intent === 'orders') {
-        response.orders = await dependencies.orders(user);
-        response.reply = response.orders.length ? copy.orders : copy.noOrders;
+        response.orders = user ? await dependencies.orders(user) : [];
+        response.reply = !user ? copy.signIn : response.orders.length ? copy.orders : copy.noOrders;
       } else if (plan.intent === 'request') response.reply = copy.request;
       // Transaction facts are never taken from model prose. Reject numerical claims and guarantees even in general help.
       else if (!/[\p{N}%$€£]|\b(prices?|stock|guarantees?|confirmed|processing|pending|shipped|delivered|cancelled|canceled|completed|returned|paid|refunds?|refunded|free|unlimited|rs|pkr|qeemat|muft|bhej|pohanch)\b|ضمانت|قیمت|ادا\s*شدہ|مفت|منسوخ|بھیج|پہنچ/iu.test(plan.reply)) response.reply = plan.reply.trim() || copy.help;
