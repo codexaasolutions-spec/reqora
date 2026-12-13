@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User } from 'lucide-react';
+import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User, Mail, Phone, MapPin, Banknote, Lock } from 'lucide-react';
+import useFetch from '../lib/useFetch';
+import { SocialLinks } from './SocialIcons';
 import BottomNav from './BottomNav';
 import Assistant from './Assistant';
 import SearchBox from './SearchBox';
@@ -38,7 +40,7 @@ export function PublicLayout() {
   return (
     <div className="public-shell flex min-h-screen flex-col bg-ivory">
       <ScrollToTop />
-      <header className={`lux-header sticky top-0 z-40 ${scrolled ? 'is-scrolled' : ''}`}>
+      <header className={`lux-header sticky top-0 z-40 ${scrolled ? 'is-scrolled' : ''} ${pathname === '/' && !scrolled && !open ? 'on-dark' : ''}`}>
         <div className="mx-auto flex h-[72px] max-w-[1280px] items-center gap-8 px-5 sm:px-8">
           <Link to="/" aria-label="REQORA home" className="shrink-0"><Logo /></Link>
           <nav className="hidden items-center gap-7 lg:flex" aria-label="Main">
@@ -94,30 +96,80 @@ export function PublicLayout() {
 const MarketplaceSearch = SearchBox;
 
 function Footer() {
-  const tr = useT();
+  const tr = useT(); const { user } = useAuth();
+  const s = useFetch('/public/settings').data || {};
+  const email = s.supportEmail; const phone = s.supportPhone;
   const cols = [
-    ['Marketplace', [['/products', 'All products'], ['/community', 'Live demand'], ['/how-it-works', 'How it works']]],
-    ['Join', [['/register?role=buyer', 'Buy on REQORA'], ['/sellers', 'Sell on REQORA'], ['/suppliers', 'Supply & source']]],
-    ['Account', [['/login', 'Sign in'], ['/register', 'Create account']]],
+    ['Marketplace', [['/products', 'All products'], ['/community', 'Live demand'], ['/image-search', 'Search by photo'], ['/how-it-works', 'How it works']]],
+    ['For business', [['/sellers', 'Sell on REQORA'], ['/suppliers', 'Supply & source'], ['/register?role=seller', 'Open a seller account'], ['/register?role=supplier', 'Become a supplier']]],
+    ['Your account', user ? [[`/${user.role}`, 'Dashboard'], ...(user.role === 'buyer' ? [['/buyer/orders', 'Track my orders'], ['/buyer/requests', 'My requests']] : []), ...(user.role !== 'admin' ? [[`/${user.role}/messages`, 'Messages']] : [])]
+      : [['/login', 'Sign in'], ['/register', 'Create account'], ['/cart', 'Cart']]],
+    ['Help', [['/how-it-works', 'Buying with requests'], ['/sellers', 'Selling guide'], ...(email ? [[`mailto:${email}`, 'Contact support']] : [])]],
   ];
+  const post = user?.role === 'buyer' ? '/buyer/requests/new' : '/register?role=buyer';
   return (
-    <footer className="border-t border-line bg-white">
-      <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8 lg:py-20">
-        <div className="grid gap-14 lg:grid-cols-[1.4fr_2fr]">
+    <footer className="site-footer">
+      <div className="site-footer__cta">
+        <div className="mx-auto flex max-w-[1280px] flex-col gap-6 px-5 py-12 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <Logo />
-            <p className="mt-5 max-w-xs text-[15px] leading-relaxed text-slate">{tr('The demand-first marketplace.')}</p>
+            <p className="hero-eyebrow">{tr('Can’t find it?')}</p>
+            <p className="mt-3 max-w-xl font-display text-[26px] font-semibold leading-tight tracking-[-.02em] text-white sm:text-[32px]">{tr('Post a request and let sellers compete for your order.')}</p>
           </div>
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <div className="flex flex-wrap gap-3">
+            <Link to={post} className="hero-btn hero-btn-solid">{tr('Post a request')} <ArrowRight size={16} className="rtl-flip" /></Link>
+            <Link to="/sellers" className="hero-btn hero-btn-outline">{tr('Start selling')}</Link>
+          </div>
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-[1280px] px-5 py-16 sm:px-8">
+        <div className="grid gap-12 lg:grid-cols-[1.3fr_2.4fr]">
+          <div>
+            <Link to="/" aria-label="REQORA home" className="inline-block"><Logo tone="accent" /></Link>
+            <p className="mt-5 max-w-sm text-[14.5px] leading-relaxed text-white/60">{tr('REQORA is a demand-first marketplace: buyers post what they need, sellers compete with offers and suppliers source what no one has in stock.')}</p>
+            <ul className="mt-7 space-y-3.5 text-[14px]">
+              {email && <li><a href={`mailto:${email}`} className="footer-contact"><Mail size={16} /> {email}</a></li>}
+              {phone && <li><a href={`tel:${phone.replace(/[^\d+]/g, '')}`} className="footer-contact"><Phone size={16} /> <span dir="ltr">{phone}</span></a></li>}
+              {s.officeAddress && <li className="footer-contact"><MapPin size={16} /> {s.officeAddress}</li>}
+            </ul>
+          </div>
+          <div className="grid grid-cols-2 gap-10 sm:grid-cols-4">
             {cols.map(([t, items]) => (
-              <div key={t}><p className="text-sm font-semibold text-heading">{tr(t)}</p>
-                <ul className="mt-5 space-y-3.5">{items.map(([to, l]) => <li key={l}><Link to={to} className="text-[14px] text-slate transition-colors hover:text-heading">{tr(l)}</Link></li>)}</ul></div>
+              <div key={t}>
+                <p className="text-[12px] font-bold uppercase tracking-[.18em] text-white">{tr(t)}</p>
+                <ul className="mt-5 space-y-3">
+                  {items.map(([to, l]) => <li key={l}>{to.startsWith('mailto:') ? <a href={to} className="footer-link">{tr(l)}</a> : <Link to={to} className="footer-link">{tr(l)}</Link>}</li>)}
+                </ul>
+              </div>
             ))}
           </div>
         </div>
-        <div className="mt-16 flex flex-col gap-2 border-t border-line pt-8 text-[13px] text-ink-faint sm:flex-row sm:justify-between">
-          <p>&copy; {new Date().getFullYear()} REQORA</p>
-          <p>Made for modern trade.</p>
+
+        <div className="mt-14 flex flex-col gap-8 border-t border-white/10 pt-10 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <p className="mb-4 text-[12px] font-bold uppercase tracking-[.18em] text-white/50">{tr('Follow us')}</p>
+            <SocialLinks links={s.socialLinks} />
+          </div>
+          <div>
+            <p className="mb-4 text-[12px] font-bold uppercase tracking-[.18em] text-white/50 lg:text-right">{tr('Payment methods')}</p>
+            <ul className="flex flex-wrap gap-2 lg:justify-end">
+              <li className="pay-chip"><Banknote size={15} /> {tr('Cash on delivery')}</li>
+              <li className="pay-chip"><span className="pay-visa">VISA</span></li>
+              <li className="pay-chip"><span className="pay-mc" aria-label="Mastercard"><i /><i /></span></li>
+              <li className="pay-chip"><Lock size={14} /> {tr('Secure checkout')}</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div className="border-t border-white/10">
+        <div className="mx-auto flex max-w-[1280px] flex-col gap-3 px-5 py-6 text-[13px] text-white/45 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+          <p>&copy; {new Date().getFullYear()} REQORA. {tr('All rights reserved.')}</p>
+          <div className="flex items-center gap-5">
+            <Link to="/how-it-works" className="hover:text-white">{tr('How it works')}</Link>
+            <Link to="/community" className="hover:text-white">{tr('Live demand')}</Link>
+            <span>{tr('Made in Pakistan')}</span>
+          </div>
         </div>
       </div>
     </footer>

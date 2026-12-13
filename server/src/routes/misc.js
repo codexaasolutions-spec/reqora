@@ -202,7 +202,7 @@ publicRoutes.get('/community-requests', wrap(async (_req, res) => {
   const items = await BuyerRequest.find({ status: { $in: ['open', 'offers_received'] } }).select('title description quantity budget minBudget brand condition status createdAt category').populate('category', 'name').sort('-createdAt').limit(12).lean();
   res.json({ items });
 }));
-publicRoutes.get('/settings', wrap(async (_req, res) => { const s = await getSettings(); res.json({ platformName: s.platformName, supportEmail: s.supportEmail, deliveryFee: s.deliveryFee, paymentMode: s.paymentMode, cardLive: s.paymentMode === 'live' && await stripeReady() }); }));
+publicRoutes.get('/settings', wrap(async (_req, res) => { const s = await getSettings(); res.json({ platformName: s.platformName, supportEmail: s.supportEmail, supportPhone: s.supportPhone, officeAddress: s.officeAddress, socialLinks: s.socialLinks, deliveryFee: s.deliveryFee, paymentMode: s.paymentMode, cardLive: s.paymentMode === 'live' && await stripeReady() }); }));
 
 // ---- Admin: platform-wide demand prediction ----
 // Weekly request counts for the last 12 weeks per top-level category (subcategories roll up into their parent),

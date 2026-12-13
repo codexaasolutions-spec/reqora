@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { User, Category, Product, BuyerRequest, Offer, Order, Setting, AuditLog, Dispute, Report, Payout, SourcingOffer } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, paging, escapeRegex, notify, audit } from '../utils/helpers.js';
-import { getSettings, SETTING_KEYS } from '../utils/settings.js';
+import { getSettings, SETTING_KEYS, SOCIAL_KEYS } from '../utils/settings.js';
 import { pickImage, removeUpload } from '../middleware/upload.js';
 import { getStoredAI, publicView, validateAIInput, saveAI, configFromStored } from '../utils/ai-settings.js';
 import { withPaths } from '../utils/categories.js';
@@ -248,6 +248,20 @@ r.put('/settings', wrap(async (req, res) => {
   const nums = { commissionRate: [0, 100], requestValidityDays: [1, 365], escalationHours: [1, 720], deliveryFee: [0, 100000] };
   if (req.body.paymentMode !== undefined && !['off', 'test', 'live'].includes(req.body.paymentMode)) throw new ApiError(400, 'Invalid payment mode');
   for (const [k, [lo, hi]] of Object.entries(nums)) if (req.body[k] !== undefined) { const n = Number(req.body[k]); if (!Number.isFinite(n) || n < lo || n > hi) throw new ApiError(400, `${k} must be between ${lo} and ${hi}`); req.body[k] = n; }
+  for (const k of ['supportPhone', 'officeAddress']) if (req.body[k] !== undefined) {
+    req.body[k] = String(req.body[k] || '').trim();
+    if (req.body[k].length > (k === 'supportPhone' ? 40 : 200)) throw new ApiError(400, `${k} is too long`);
+  }
+  if (req.body.socialLinks !== undefined) {
+    // Only known networks; each link is empty (hidden in the footer) or an http(s) address.
+    const links = {};
+    for (const n of SOCIAL_KEYS) {
+      const v = String(req.body.socialLinks?.[n] || '').trim();
+      if (v && (!/^https?:\/\/\S+$/i.test(v) || v.length > 300)) throw new ApiError(400, `Enter a full web address for ${n} (starting with https://)`);
+      links[n] = v;
+    }
+    req.body.socialLinks = links;
+  }
   for (const k of allowed) if (req.body[k] !== undefined) await Setting.updateOne({ key: k }, { value: req.body[k] }, { upsert: true });
   await audit(req.user._id, 'settings.update', 'settings', req.body);
   res.json({ settings: await getSettings() });

@@ -39,7 +39,7 @@ export const ProductCard = ({ p }) => {
   const low = p.stock > 0 && p.stock <= (p.lowStockThreshold ?? 5);
   return (
     <Link to={`/products/${p._id}`} className="product-tile group block">
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#F3F2F0]">
+      <div className="sweep-hover relative aspect-[4/5] overflow-hidden rounded-[20px] bg-[#EDF1F3]">
         {p.image
           ? <RevealImg variant="soft" src={img(p.image, 800, '4:5')} alt={p.name} loading="lazy" decoding="async" className="object-cover" />
           : <div className="grid h-full place-items-center"><Package size={36} className="text-line-strong" /></div>}

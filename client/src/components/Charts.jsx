@@ -6,7 +6,7 @@ import { CountUp, useInView } from './Motion';
 const GROW = 'cubic-bezier(.22,1,.36,1)';
 const grow = (i, prop = 'width', ms = 900) => ({ transition: `${prop} ${ms}ms ${GROW} ${120 + i * 80}ms` });
 
-export function Ring({ value, size = 120, stroke = 10, label, tone = '#1D4ED8', track = '#E7E5E4', children }) {
+export function Ring({ value, size = 120, stroke = 10, label, tone = '#00838F', track = '#E1E6E9', children }) {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r;
   const pct = Math.max(0, Math.min(100, Number(value) || 0));
   const ref = useRef(null); const on = useInView(ref);

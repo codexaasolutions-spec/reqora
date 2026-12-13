@@ -21,7 +21,7 @@ const Hero = ({ eyebrow, title, sub, children, pic }) => (
   </section>
 );
 
-const ROLE_TONE = { buyer: '#1D4ED8', seller: '#0F766E', supplier: '#15803D' };
+const ROLE_TONE = { buyer: '#00838F', seller: '#0A7C86', supplier: '#15803D' };
 const FLOWS = {
   buyer: [['Create a request', 'Title, description, quantity, budget, delivery city and an optional reference image.'], ['Receive offers', 'Independent sellers respond with their own price, quantity and delivery time.'], ['Compare side by side', 'Lowest total and fastest delivery are flagged; offers above budget are marked.'], ['Accept and track', 'Accepting creates an order automatically. Follow it until you confirm receipt.']],
   seller: [['List products', 'Manage catalogue, stock and low-stock alerts from Seller Studio.'], ['Answer demand', 'Browse open buyer requests and submit an offer, optionally linked to a catalogue product.'], ['Escalate to suppliers', 'If you cannot supply a request, escalate it and choose the sourcing offer that suits you.'], ['Fulfil orders', 'Move orders from confirmed to delivered and record payment status.']],

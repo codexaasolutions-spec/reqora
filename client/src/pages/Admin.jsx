@@ -444,6 +444,8 @@ export function AdminHelp() {
   );
 }
 
+const SOCIAL_FIELDS = [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X (Twitter)'], ['linkedin', 'LinkedIn'], ['youtube', 'YouTube'], ['tiktok', 'TikTok'], ['whatsapp', 'WhatsApp'], ['telegram', 'Telegram'], ['pinterest', 'Pinterest']];
+
 export function AdminSettings() {
   const toast = useToast();
   const d = useFetch('/admin/settings'); const [f, setF] = useState(null);
@@ -459,6 +461,16 @@ export function AdminSettings() {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Platform name"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
               <Field label="Support email"><input className="input" type="email" value={f.supportEmail} onChange={(e) => setF({ ...f, supportEmail: e.target.value })} /></Field>
+            </div>
+          </Section>
+          <Section title="Contact & social links">
+            <p className="-mt-1 mb-4 text-xs text-slate">Shown in the website footer. Leave a social link empty to hide its icon.</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Support phone"><input className="input" type="tel" maxLength={40} value={f.supportPhone || ''} onChange={(e) => setF({ ...f, supportPhone: e.target.value })} /></Field>
+              <Field label="Office address"><input className="input" maxLength={200} value={f.officeAddress || ''} onChange={(e) => setF({ ...f, officeAddress: e.target.value })} /></Field>
+              {SOCIAL_FIELDS.map(([k, label]) => (
+                <Field key={k} label={label}><input className="input" type="url" placeholder="https://" value={f.socialLinks?.[k] || ''} onChange={(e) => setF({ ...f, socialLinks: { ...f.socialLinks, [k]: e.target.value } })} /></Field>
+              ))}
             </div>
           </Section>
           <Section title="Commercial">

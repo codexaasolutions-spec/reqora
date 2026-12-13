@@ -1,7 +1,7 @@
 // REQORA brand: a plain monogram and wordmark. No decorative illustrations.
 export function Mark({ size = 30, tone = 'dark' }) {
-  const bg = tone === 'dark' ? '#1D4ED8' : '#FFFFFF';
-  const fg = tone === 'dark' ? '#FFFFFF' : '#0F172A';
+  const bg = tone === 'dark' ? '#111111' : tone === 'accent' ? '#00B1C0' : '#FFFFFF';
+  const fg = tone === 'dark' ? '#00B1C0' : '#111111';
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
       <rect width="32" height="32" rx="8" fill={bg} />
@@ -10,12 +10,12 @@ export function Mark({ size = 30, tone = 'dark' }) {
   );
 }
 
-export function Logo({ sub }) {
+export function Logo({ sub, tone }) {
   return (
     <span className="flex items-center gap-2.5">
-      <Mark />
+      <Mark tone={tone} />
       <span className="leading-none">
-        <span className="block text-[16px] font-semibold tracking-[.14em] text-heading">REQORA</span>
+        <span className="brand-word block text-[16px] font-bold tracking-[.14em] text-heading">REQORA</span>
         {sub && <span className="mt-1 block text-[11px] font-medium text-ink-faint">{sub}</span>}
       </span>
     </span>

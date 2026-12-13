@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, ArrowUpRight, Search, FileText, MessageSquareQuote, Scale, Truck, Check } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Search, FileText, MessageSquareQuote, Scale, Truck, Check, ShieldCheck, Lock, RotateCcw } from 'lucide-react';
 import useFetch from '../lib/useFetch';
 import { money, demoPhoto, dateFmt } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -52,6 +52,10 @@ const MoreLink = ({ to, children }) => (
 );
 
 /* ---------------------------------- Hero ---------------------------------- */
+// Hero photograph (Unsplash licence, free to use): shopping on a phone in a turquoise-lit city at night.
+const HERO_PHOTO = 'https://images.unsplash.com/photo-1568743478607-65089b6f6388?w=1920&q=75&auto=format&fit=crop';
+const POPULAR = ['iPhone 13', 'Office chairs', 'Car parts', 'Gaming laptop'];
+
 function Hero({ stats }) {
   const nav = useNavigate(); const { user } = useAuth(); const t = useT();
   const [q, setQ] = useState(''); const [mode, setMode] = useState('find');
@@ -62,80 +66,74 @@ function Hero({ stats }) {
     if (user?.role === 'buyer') return nav(`/buyer/requests/new${q.trim() ? `?title=${encodeURIComponent(q.trim())}` : ''}`);
     nav('/register?role=buyer');
   };
+  const requestLink = user?.role === 'buyer' ? '/buyer/requests/new' : '/register?role=buyer';
 
   return (
-    <section className="lux-hero relative overflow-hidden">
-      <Container className="relative grid items-center gap-16 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.08fr_1fr] lg:gap-10 lg:pb-28 lg:pt-20">
-        <div>
-          <p className="hero-seq lux-pill" style={{ '--d': '40ms' }}><span className="h-1.5 w-1.5 rounded-full bg-cobalt" /> {t('The demand-first marketplace')}</p>
-          <h1 className="lux-display mt-7">
-            <span className="hero-line"><span style={{ '--d': '120ms' }}>{t('Ask once.')}</span></span>
-            <span className="hero-line"><span className="text-cobalt" style={{ '--d': '230ms' }}>{t('Let sellers compete.')}</span></span>
-          </h1>
-          <p className="hero-seq mt-6 max-w-[440px] text-[17px] leading-[1.65] text-slate" style={{ '--d': '360ms' }}>
-            {t('Post what you need, compare real offers and order with confidence.')}
-          </p>
+    <>
+      <section className="lux-hero">
+        <div className="hero-media" aria-hidden="true"><img src={HERO_PHOTO} alt="" fetchpriority="high" decoding="async" /></div>
+        <div className="hero-shade" aria-hidden="true" />
+        <div className="hero-lights" aria-hidden="true" />
 
-          <form onSubmit={submit} className="hero-seq mt-10 max-w-[520px]" style={{ '--d': '460ms' }}>
-            <div ref={tabsRef} className="relative mb-4 inline-flex gap-6 text-[13px] font-medium" role="tablist" aria-label="Search mode">
-              {tab && <span aria-hidden="true" className="tab-underline" data-instant={tab.animate ? undefined : ''} style={{ width: tab.w, transform: `translateX(${tab.x}px)` }} />}
-              {[['find', t('Shop products')], ['request', t('Request a product')]].map(([v, l]) => (
-                <button type="button" key={v} role="tab" aria-selected={mode === v} onClick={() => setMode(v)} className={`pb-2 transition-colors duration-200 ${mode === v ? 'text-heading' : 'text-ink-faint hover:text-heading'}`}>{l}</button>
-              ))}
-            </div>
-            <div className="lux-search">
-              <span key={mode} className="icon-swap grid shrink-0 place-items-center text-ink-faint">{mode === 'find' ? <Search size={18} /> : <FileText size={18} />}</span>
-              <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={mode === 'find' ? 'Search products' : 'Describe what you need'}
-                placeholder={mode === 'find' ? t('Search laptops, sofas, sneakers…') : t('e.g. 20 ergonomic office chairs')} className="min-w-0 flex-1 bg-transparent py-3 text-[15px] text-heading placeholder:text-ink-faint focus:outline-none" />
-              <button className="lux-btn-dark shrink-0">{mode === 'find' ? t('Search') : t('Continue')}</button>
-            </div>
-          </form>
+        <Container className="relative flex flex-1 flex-col justify-center pb-10 pt-16 lg:pt-20">
+          <div className="max-w-[640px]">
+            <p className="hero-seq hero-eyebrow" style={{ '--d': '40ms' }}>{t('REQORA · The demand-first marketplace')}</p>
+            <h1 className="lux-display mt-7">
+              <span className="hero-line"><span style={{ '--d': '120ms' }}>{t('Ask once.')}</span></span>
+              <span className="hero-line"><span className="hero-accent" style={{ '--d': '230ms' }}>{t('Let sellers compete.')}</span></span>
+            </h1>
+            <p className="hero-seq mt-6 max-w-[480px] text-[17px] leading-[1.65] text-white/75" style={{ '--d': '360ms' }}>
+              {t('Post what you need, compare real offers and order with confidence.')}
+            </p>
 
-          <dl className="hero-seq mt-12 flex max-w-[520px] divide-x divide-line" style={{ '--d': '560ms' }}>
-            {[[t('Open requests'), stats?.requests], [t('Sellers'), stats?.sellers], [t('Products'), stats?.products]].map(([l, v]) => (
-              <div key={l} className="flex-1 px-5 first:pl-0">
-                <dd className="lux-num">{v === undefined ? '—' : <CountUp value={v} />}</dd>
-                <dt className="mt-1 text-[12.5px] text-ink-faint">{l}</dt>
+            <form onSubmit={submit} className="hero-seq mt-9 max-w-[560px]" style={{ '--d': '460ms' }}>
+              <div ref={tabsRef} className="relative mb-4 inline-flex gap-6 text-[13px] font-semibold" role="tablist" aria-label="Search mode">
+                {tab && <span aria-hidden="true" className="tab-underline" data-instant={tab.animate ? undefined : ''} style={{ width: tab.w, transform: `translateX(${tab.x}px)` }} />}
+                {[['find', t('Shop products')], ['request', t('Request a product')]].map(([v, l]) => (
+                  <button type="button" key={v} role="tab" aria-selected={mode === v} onClick={() => setMode(v)} className={`pb-2 transition-colors duration-200 ${mode === v ? 'text-white' : 'text-white/60 hover:text-white'}`}>{l}</button>
+                ))}
               </div>
-            ))}
-          </dl>
-        </div>
+              <div className="lux-search">
+                <span key={mode} className="icon-swap grid shrink-0 place-items-center text-ink-faint">{mode === 'find' ? <Search size={18} /> : <FileText size={18} />}</span>
+                <input value={q} onChange={(e) => setQ(e.target.value)} aria-label={mode === 'find' ? 'Search products' : 'Describe what you need'}
+                  placeholder={mode === 'find' ? t('Search laptops, sofas, sneakers…') : t('e.g. 20 ergonomic office chairs')} className="min-w-0 flex-1 bg-transparent py-3 text-[15px] text-heading placeholder:text-ink-faint focus:outline-none" />
+                <button className="lux-btn-dark shrink-0">{mode === 'find' ? t('Search') : t('Continue')}</button>
+              </div>
+            </form>
 
-        <HeroVisual />
-      </Container>
-    </section>
-  );
-}
+            <div className="hero-seq mt-5 flex flex-wrap items-center gap-2" style={{ '--d': '520ms' }}>
+              <span className="mr-1 text-[12.5px] text-white/60">{t('Popular')}:</span>
+              {POPULAR.map((p) => <Link key={p} to={`/products?q=${encodeURIComponent(p)}`} className="hero-chip">{p}</Link>)}
+            </div>
 
-// One large photograph with a single floating offer card: tells the product story without extra copy.
-function HeroVisual() {
-  const offers = [['TechNest', 148000, true], ['HomeCraft', 152500], ['GearPoint', 157000]];
-  return (
-    <div className="relative mx-auto w-full max-w-[520px] lg:mr-0">
-      <Link to="/products" aria-label="Explore the marketplace" className="group relative block aspect-[4/5] overflow-hidden rounded-[32px] bg-surface-2 shadow-deep">
-        <RevealImg src={photo('lounge-chair')} alt="Lounge chair" delay={40} parallax={14} fetchpriority="high" decoding="async" className="object-cover" />
-        <span className="absolute inset-0 bg-gradient-to-t from-heading/25 via-transparent to-transparent" />
-      </Link>
+            <div className="hero-seq mt-9 flex flex-wrap gap-3" style={{ '--d': '600ms' }}>
+              <Link to="/products" className="hero-btn hero-btn-solid">{t('Shop now')} <ArrowRight size={16} className="rtl-flip" /></Link>
+              <Link to={requestLink} className="hero-btn hero-btn-outline">{t('Post a request')} <ArrowRight size={16} className="rtl-flip" /></Link>
+            </div>
+          </div>
 
-      <div className="hero-seq lux-glass absolute -left-4 bottom-8 w-[272px] p-5 sm:-left-12" style={{ '--d': '700ms' }}>
-        <div className="flex items-center justify-between">
-          <p className="text-[11px] font-medium uppercase tracking-[.14em] text-ink-faint">3 offers received</p>
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-cobalt"><Check size={13} strokeWidth={2.5} /></span>
-        </div>
-        <ul className="mt-4 space-y-2.5">
-          {offers.map(([n, p, best]) => (
-            <li key={n} className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] ${best ? 'bg-heading text-white' : 'bg-surface-2/70 text-slate'}`}>
-              <span className="font-medium">{n}</span>
-              <span className="tnum font-semibold">{money(p)}</span>
-            </li>
+          <div className="hero-seq mt-14 flex flex-wrap items-end justify-between gap-6" style={{ '--d': '700ms' }}>
+            <dl className="flex divide-x divide-white/15">
+              {[[t('Open requests'), stats?.requests], [t('Sellers'), stats?.sellers], [t('Products'), stats?.products]].map(([l, v]) => (
+                <div key={l} className="px-6 first:pl-0">
+                  <dd className="lux-num">{v === undefined ? '—' : <CountUp value={v} />}</dd>
+                  <dt className="mt-1 text-[12px] uppercase tracking-[.14em] text-white/55">{l}</dt>
+                </div>
+              ))}
+            </dl>
+            <span className="hero-scroll hidden sm:inline-flex">{t('SCROLL')} <span aria-hidden="true" /></span>
+          </div>
+        </Container>
+      </section>
+
+      <div className="trust-strip">
+        <Container className="flex flex-wrap items-center justify-center gap-x-10 gap-y-3 py-4 text-[13.5px] font-medium text-heading">
+          {[[ShieldCheck, t('Verified sellers')], [Lock, t('Secure payments')], [Truck, t('Live order tracking')], [RotateCcw, t('7-day returns')]].map(([Icon, l]) => (
+            <span key={l} className="inline-flex items-center gap-2"><Icon size={16} className="text-turquoise-ink" /> {l}</span>
           ))}
-        </ul>
+        </Container>
       </div>
-
-      <div className="hero-seq absolute -right-3 top-10 hidden w-32 overflow-hidden rounded-2xl border-4 border-white shadow-lift sm:block lg:-right-8" style={{ '--d': '820ms' }}>
-        <div className="relative aspect-square"><RevealImg src={photo('laptop-silver')} alt="" delay={500} decoding="async" className="object-cover" /></div>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -149,7 +147,7 @@ function Categories({ cats }) {
         <Stagger replay={items.map((c) => c._id).join()} step={70} className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
           {cats.loading && !items.length && [0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton aspect-[3/4] rounded-[22px]" />)}
           {items.map((c, i) => (
-            <Link key={c._id} to={`/products?category=${c._id}`} className="group relative block aspect-[3/4] overflow-hidden rounded-[22px] bg-surface-2">
+            <Link key={c._id} to={`/products?category=${c._id}`} className="group sweep-hover relative block aspect-[3/4] overflow-hidden rounded-[22px] bg-surface-2">
               {CAT_PIC[c.slug] && <RevealImg src={photo(CAT_PIC[c.slug])} alt="" loading="lazy" decoding="async" delay={i * 50} className="object-cover" />}
               <span className="absolute inset-0 bg-gradient-to-t from-heading/70 via-heading/5 to-transparent" />
               <span className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5">
@@ -200,9 +198,9 @@ function Recommended() {
 /* ------------------------------ How it works ------------------------------ */
 function HowItWorks() {
   const steps = [
-    [FileText, 'Post a request', 'Describe it once.', 'Buyer', '#1D4ED8'],
-    [MessageSquareQuote, 'Receive offers', 'Sellers quote their best.', 'Seller', '#0F766E'],
-    [Scale, 'Compare & accept', 'Pick the right deal.', 'Buyer', '#1D4ED8'],
+    [FileText, 'Post a request', 'Describe it once.', 'Buyer', '#00838F'],
+    [MessageSquareQuote, 'Receive offers', 'Sellers quote their best.', 'Seller', '#0A7C86'],
+    [Scale, 'Compare & accept', 'Pick the right deal.', 'Buyer', '#00838F'],
     [Truck, 'Sourced if needed', 'Suppliers fill the gap.', 'Supplier', '#15803D'],
   ];
   return (

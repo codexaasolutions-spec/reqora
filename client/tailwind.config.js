@@ -1,10 +1,10 @@
-// REQORA design tokens: Royal Blue x Deep Teal (light mode first).
-// 60% neutral surfaces, 30% Royal Blue, 10% Deep Teal. Purple is reserved for AI features.
-// Legacy token names (ivory, pearl, midnight, cobalt, brass...) map onto this palette
-// so every screen shares one vocabulary.
-const blue = { DEFAULT: '#1D4ED8', 50: '#DBEAFE', 100: '#BFDBFE', 200: '#93C5FD', 300: '#1D4ED8', 600: '#1E40AF', 700: '#1E3A8A' };
-const teal = { DEFAULT: '#0F766E', 50: '#F0FDFA', 100: '#CCFBF1', 200: '#99F6E4', 600: '#0D5F59', 700: '#115E59' };
-const amber = { DEFAULT: '#D97706', light: '#FEF3C7', dark: '#B45309' };
+// REQORA design tokens: Midnight x Turquoise (light content, dark hero and panels).
+// Neutral cloud surfaces, midnight black for dark panels and primary buttons, turquoise as the single accent.
+// Legacy token names are kept so every screen shares one vocabulary: cobalt and teal = turquoise,
+// midnight = brand black, ivory/surface = cloud. Purple stays reserved for AI features.
+const blue = { DEFAULT: '#00838F', 50: '#ECFBFC', 100: '#B0EEF3', 200: '#7FE0E8', 300: '#00838F', 600: '#006E78', 700: '#00565E', bright: '#00B1C0' };
+const teal = { DEFAULT: '#0A7C86', 50: '#ECFBFC', 100: '#D9F8FA', 200: '#A8EDF2', 600: '#086770', 700: '#06535A' };
+const amber = { DEFAULT: '#B26A0A', light: '#FFF7E6', dark: '#9A5B07' };
 
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
@@ -12,45 +12,46 @@ export default {
     extend: {
       colors: {
         // Surfaces: Cloud White page, Pure White cards
-        ivory: { DEFAULT: '#FAFAF9', 50: '#FFFFFF', 100: '#FAFAF9', 200: '#F5F5F4', 300: '#E7E5E4' },
-        pearl: '#FAFAF9',
-        surface: { DEFAULT: '#FFFFFF', 2: '#F5F5F4', 3: '#E7E5E4' },
-        // Midnight Navy stays dark for the few deliberate contrast panels (order hero, callouts)
-        midnight: { DEFAULT: '#0F172A', 600: '#334155', 700: '#1E293B', 800: '#0B1222', 900: '#020617' },
+        ivory: { DEFAULT: '#F5F7F8', 50: '#FFFFFF', 100: '#F5F7F8', 200: '#EAEEF0', 300: '#E1E6E9' },
+        pearl: '#F5F7F8',
+        surface: { DEFAULT: '#FFFFFF', 2: '#EAEEF0', 3: '#E1E6E9' },
+        // Deep Indigo stays dark for the few deliberate contrast panels (order hero, callouts)
+        midnight: { DEFAULT: '#111111', 600: '#006E78', 700: '#00565E', 800: '#171C1F', 900: '#0B0D0E' },
         // Text
-        heading: '#0F172A',
-        graphite: '#0F172A',
-        slate: { DEFAULT: '#475569', light: '#64748B' },
-        ink: { DEFAULT: '#1E293B', soft: '#475569', faint: '#64748B' },
+        heading: '#111111',
+        graphite: '#111111',
+        slate: { DEFAULT: '#5F686D', light: '#6B757A' },
+        ink: { DEFAULT: '#1C2226', soft: '#5F686D', faint: '#6B757A' },
         // Lines
-        line: { DEFAULT: '#E7E5E4', strong: '#D6D3D1' },
-        mist: '#F5F5F4',
-        mistblue: { DEFAULT: '#DBEAFE', light: '#EFF6FF', dark: teal.DEFAULT },
-        stone: { DEFAULT: '#94A3B8', light: '#E7E5E4' },
+        line: { DEFAULT: '#E1E6E9', strong: '#C9D1D6' },
+        mist: '#EAEEF0',
+        mistblue: { DEFAULT: '#D9F8FA', light: '#ECFBFC', dark: teal.DEFAULT },
+        stone: { DEFAULT: '#A3ADB2', light: '#E1E6E9' },
         // Accents
         cobalt: blue,
         teal,
         harbor: { DEFAULT: teal.DEFAULT, dark: teal[700], light: teal[50] },
         ai: { DEFAULT: '#7C3AED', light: '#EDE9FE', dark: '#6D28D9' },
         brass: amber,
+        turquoise: { DEFAULT: '#00B1C0', ice: '#D9F8FA', ink: '#00838F' },
         offer: amber,
         // Status: success green, error red
         emerald: { 50: '#F0FDF4', 100: '#DCFCE7', 200: '#BBF7D0', 300: '#86EFAC', 400: '#4ADE80', 500: '#16A34A', 600: '#15803D', 700: '#15803D', 800: '#166534', 900: '#14532D' },
         rose: { 50: '#FEF2F2', 100: '#FEE2E2', 200: '#FECACA', 300: '#FCA5A5', 400: '#F87171', 500: '#EF4444', 600: '#DC2626', 700: '#B91C1C', 800: '#991B1B', 900: '#7F1D1D' },
       },
       fontFamily: {
-        // Headings: Plus Jakarta Sans. Body, buttons and numbers: Inter. Urdu text falls through to Noto Sans Arabic.
-        serif: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
-        display: ['"Plus Jakarta Sans"', '"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
-        sans: ['"Inter"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
-        urdu: ['"Noto Sans Arabic"', '"Inter"', 'system-ui', 'sans-serif'],
+        // Headings, body, buttons and numbers: Manrope. Urdu text falls through to Noto Sans Arabic.
+        serif: ['"Manrope"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        display: ['"Manrope"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        sans: ['"Manrope"', '"Noto Sans Arabic"', 'system-ui', 'sans-serif'],
+        urdu: ['"Noto Sans Arabic"', '"Manrope"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       boxShadow: {
-        hair: '0 1px 2px rgba(15,23,42,.05)',
-        lift: '0 1px 2px rgba(15,23,42,.05), 0 12px 28px -14px rgba(15,23,42,.16)',
-        deep: '0 2px 6px rgba(15,23,42,.06), 0 28px 56px -24px rgba(15,23,42,.24)',
-        glow: '0 0 0 3px rgba(29,78,216,.16)',
+        hair: '0 1px 2px rgba(17,17,17,.05)',
+        lift: '0 1px 2px rgba(17,17,17,.05), 0 12px 28px -14px rgba(17,17,17,.16)',
+        deep: '0 2px 6px rgba(17,17,17,.06), 0 28px 56px -24px rgba(17,17,17,.24)',
+        glow: '0 0 0 3px rgba(0,177,192,.16)',
       },
       borderRadius: { xl2: '14px' },
       keyframes: {
