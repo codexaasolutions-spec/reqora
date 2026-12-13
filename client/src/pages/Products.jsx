@@ -157,9 +157,9 @@ export default function Products() {
             <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <>
               <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request</Link>} />
               {list.data.alternatives?.items?.length > 0 && <div className="mt-10"><h2 className="text-lg text-heading">You might like these instead</h2><p className="mt-1 text-sm text-slate">{list.data.alternatives.method === 'semantic' ? 'Products with a similar meaning to your search.' : 'Products that share some words with your search.'}</p>
-                <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-7 xl:grid-cols-3">{list.data.alternatives.items.map((p) => <ProductCard key={p._id} p={p} />)}</div></div>}
+                <div className="ambient mt-6 grid grid-cols-2 gap-x-5 gap-y-7 xl:grid-cols-3">{list.data.alternatives.items.map((p) => <ProductCard key={p._id} p={p} />)}</div></div>}
             </>}>
-              <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
+              <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`ambient grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
               <Pager page={f.page} pages={list.data?.pages} onChange={(page) => commit({ ...f, page })} />
               <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-6">
                 <div><p className="font-medium text-heading">Can&apos;t find the product you&apos;re looking for?</p><p className="mt-1 text-sm text-slate">Post a request and sellers will send you offers.</p></div>
@@ -352,7 +352,7 @@ export function ProductDetail() {
             <section className="mt-20 border-t border-line pt-12">
               <div className="mb-6 flex items-end justify-between"><h2 className="text-2xl">{tr('Related products')}</h2>
                 <Link to={`/products?category=${p.category?._id}`} className="hidden items-center gap-1 text-sm font-medium text-cobalt-300 hover:text-heading sm:flex">More in {p.category?.name} <ArrowRight size={14} /></Link></div>
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{d.data.related.map((r) => <ProductCard key={r._id} p={{ ...r, category: r.category?.name ? r.category : p.category }} />)}</div>
+              <div className="ambient grid grid-cols-2 gap-4 lg:grid-cols-4">{d.data.related.map((r) => <ProductCard key={r._id} p={{ ...r, category: r.category?.name ? r.category : p.category }} />)}</div>
             </section>)}
           {canBuy && p.stock > 0 && (
             <div className="fixed inset-x-0 bottom-16 z-30 border-t border-line bg-ivory/95 px-4 py-3 backdrop-blur lg:hidden">

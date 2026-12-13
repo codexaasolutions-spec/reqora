@@ -144,10 +144,10 @@ function Categories({ cats }) {
     <section className="py-24 lg:py-36">
       <Container>
         <SectionHead eyebrow="Collections" title="Shop by category" action={<MoreLink to="/products">All products</MoreLink>} />
-        <Stagger replay={items.map((c) => c._id).join()} step={70} className="mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
+        <Stagger replay={items.map((c) => c._id).join()} step={70} className="ambient mt-12 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5 lg:gap-5">
           {cats.loading && !items.length && [0, 1, 2, 3, 4].map((i) => <div key={i} className="skeleton aspect-[3/4] rounded-[22px]" />)}
           {items.map((c, i) => (
-            <Link key={c._id} to={`/products?category=${c._id}`} className="group sweep-hover relative block aspect-[3/4] overflow-hidden rounded-[22px] bg-surface-2">
+            <Link key={c._id} to={`/products?category=${c._id}`} className="cat-tile group sweep-hover relative block aspect-[3/4] overflow-hidden rounded-[22px] bg-surface-2">
               {CAT_PIC[c.slug] && <RevealImg src={photo(CAT_PIC[c.slug])} alt="" loading="lazy" decoding="async" delay={i * 50} className="object-cover" />}
               <span className="absolute inset-0 bg-gradient-to-t from-heading/70 via-heading/5 to-transparent" />
               <span className="absolute inset-x-0 bottom-0 flex items-end justify-between p-5">
@@ -169,7 +169,7 @@ function Featured({ products }) {
     <section className="pb-28 lg:pb-40">
       <Container>
         <SectionHead eyebrow="Just in" title="New arrivals" action={<MoreLink to="/products">View all</MoreLink>} />
-        <Stagger replay={items.map((p) => p._id).join()} step={60} className="mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">
+        <Stagger replay={items.map((p) => p._id).join()} step={60} className="ambient mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">
           {products.loading && !items.length && Array.from({ length: 8 }, (_, i) => <ProductCardSkeleton key={i} />)}
           {items.map((p) => <ProductCard key={p._id} p={p} />)}
         </Stagger>
@@ -189,7 +189,7 @@ function Recommended() {
     <section className="pb-28 lg:pb-40">
       <Container>
         <SectionHead eyebrow={r.data.reason} title={r.data.method === 'popular' ? 'Popular right now' : 'Recommended for you'} action={<MoreLink to="/products">View all</MoreLink>} />
-        <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">{items.map((p) => <ProductCard key={p._id} p={p} />)}</div>
+        <div className="ambient mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">{items.map((p) => <ProductCard key={p._id} p={p} />)}</div>
       </Container>
     </section>
   );

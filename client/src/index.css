@@ -424,3 +424,24 @@ a.footer-contact:hover { color: #fff; }
 .pay-mc i { position: absolute; top: 0; width: 18px; height: 18px; border-radius: 50%; }
 .pay-mc i:first-child { left: 0; background: #EB001B; }
 .pay-mc i:last-child { right: 0; background: #F79E1B; mix-blend-mode: screen; opacity: .95; }
+
+/* ---- Premium lighting on product and category grids ---- */
+/* Soft turquoise light that drifts slowly behind the grid. */
+.ambient { position: relative; isolation: isolate; }
+.ambient::before, .ambient::after { content: ''; position: absolute; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(10px); }
+.ambient::before { width: 46%; aspect-ratio: 1; left: -8%; top: -12%; background: radial-gradient(circle, rgb(0 177 192 / .13), transparent 65%); animation: ambientA 22s ease-in-out infinite alternate; }
+.ambient::after { width: 40%; aspect-ratio: 1; right: -6%; bottom: -14%; background: radial-gradient(circle, rgb(0 177 192 / .10), transparent 65%); animation: ambientB 28s ease-in-out infinite alternate; }
+/* A gentle sheen passes over each photo now and then, one tile after another like a wave. */
+.ambient .sweep-hover::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translateX(-140%) skewX(-18deg); background: linear-gradient(90deg, transparent, rgb(255 255 255 / .22) 45%, rgb(0 177 192 / .10) 55%, transparent); animation: tileSheen 9s var(--luxury-sweep-ease, ease-in-out) infinite; animation-delay: var(--sheen, 0s); }
+.ambient > :nth-child(8n+2) { --sheen: .35s; } .ambient > :nth-child(8n+3) { --sheen: .7s; } .ambient > :nth-child(8n+4) { --sheen: 1.05s; }
+.ambient > :nth-child(8n+5) { --sheen: 1.4s; } .ambient > :nth-child(8n+6) { --sheen: 1.75s; } .ambient > :nth-child(8n+7) { --sheen: 2.1s; } .ambient > :nth-child(8n) { --sheen: 2.45s; }
+/* Hover: a turquoise halo around product photos and a light rising inside category tiles. */
+.product-tile .sweep-hover { transition: box-shadow 400ms var(--ease-out), transform 400ms var(--ease-out); }
+.product-tile:hover .sweep-hover { transform: translateY(-3px); box-shadow: 0 0 0 1px rgb(0 177 192 / .35), 0 22px 44px -22px rgb(0 177 192 / .55); }
+.cat-tile { transition: box-shadow 400ms var(--ease-out), transform 400ms var(--ease-out); }
+.cat-tile:hover { transform: translateY(-4px); box-shadow: 0 0 0 1px rgb(0 177 192 / .4), 0 26px 50px -24px rgb(0 177 192 / .6); }
+.cat-tile > span:nth-last-of-type(2) { transition: box-shadow 500ms var(--ease-out); }
+.cat-tile:hover > span:nth-last-of-type(2) { box-shadow: inset 0 -110px 90px -40px rgb(0 177 192 / .55); }
+@keyframes ambientA { from { transform: translate3d(0, 0, 0) scale(1); opacity: .8; } to { transform: translate3d(18%, 14%, 0) scale(1.15); opacity: 1; } }
+@keyframes ambientB { from { transform: translate3d(0, 0, 0) scale(1.1); opacity: 1; } to { transform: translate3d(-16%, -12%, 0) scale(.95); opacity: .75; } }
+@keyframes tileSheen { 0% { transform: translateX(-140%) skewX(-18deg); } 18%, 100% { transform: translateX(140%) skewX(-18deg); } }
