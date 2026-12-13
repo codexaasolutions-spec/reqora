@@ -3,17 +3,26 @@ import assert from 'node:assert/strict';
 import { getAIConfig } from '../src/config/ai.js';
 import { chatReply, validateChat, parseChatPlan, detectChatLanguage, CHAT_TEXT } from '../src/utils/chatbot.js';
 import { ownOrderFilter, chatbotProducts, chatbotOrders, sanitizeExtraction } from '../src/routes/ai.js';
+import { completeChat } from '../src/utils/ai-provider.js';
 import { Product, Order, User } from '../src/models/index.js';
 
 const user = { _id: 'owner-id', role: 'buyer' };
 const input = (message = 'Find a laptop') => validateChat({ message });
 const plan = (intent, extras = {}) => JSON.stringify({ intent, query: 'laptop', reply: 'How can I help?', language: 'en', ...extras });
-const configured = { key: 'test-only', model: 'claude-sonnet-5-5', fastModel: 'claude-haiku-5-5' };
+const configured = { provider: 'groq', key: 'test-only', url: 'https://api.groq.com/openai/v1', model: 'chosen-model', fastModel: 'chosen-model', timeout: 8000 };
 
-test('AI is configured only by ANTHROPIC_API_KEY; models come from config', () => {
+test('any provider works once AI_PROVIDER, AI_MODEL and its key are set; local models need no key', () => {
   assert.equal(getAIConfig({}), null);
-  assert.equal(getAIConfig({ OPENAI_API_KEY: 'test-only' }), null);
-  assert.deepEqual(getAIConfig({ ANTHROPIC_API_KEY: 'test-only' }), configured);
+  assert.equal(getAIConfig({ AI_PROVIDER: 'openai', OPENAI_API_KEY: 'test-only' }), null, 'model is required');
+  assert.equal(getAIConfig({ AI_PROVIDER: 'xai', AI_MODEL: 'chosen', OPENAI_API_KEY: 'test-only' }), null, 'keys never cross providers');
+  for (const [provider, key] of [['openai', 'OPENAI_API_KEY'], ['gemini', 'GEMINI_API_KEY'], ['grok', 'XAI_API_KEY'], ['groq', 'GROQ_API_KEY'], ['openrouter', 'OPENROUTER_API_KEY'], ['claude', 'ANTHROPIC_API_KEY']]) {
+    assert.equal(getAIConfig({ AI_PROVIDER: provider, AI_MODEL: 'chosen', [key]: 'test-only' }).model, 'chosen');
+    assert.equal(getAIConfig({ AI_PROVIDER: provider, AI_MODEL: 'chosen', AI_API_KEY: 'test-only' }).key, 'test-only');
+  }
+  assert.equal(getAIConfig({ AI_PROVIDER: 'ollama', AI_MODEL: 'llama3.2' }).url, 'http://localhost:11434/v1');
+  assert.equal(getAIConfig({ AI_PROVIDER: 'custom', AI_MODEL: 'm' }), null, 'custom needs AI_BASE_URL');
+  assert.equal(getAIConfig({ AI_PROVIDER: 'custom', AI_MODEL: 'm', AI_BASE_URL: 'http://my-llm:8000/v1/' }).url, 'http://my-llm:8000/v1');
+  assert.equal(getAIConfig({ AI_PROVIDER: 'unknown', AI_MODEL: 'chosen', AI_API_KEY: 'x' }), null);
 });
 
 test('input and history are bounded and system roles cannot be injected', () => {
@@ -101,10 +110,24 @@ test('request extraction output is sanitised against real categories', () => {
   assert.equal(sanitizeExtraction({ category: 'Invented', quantity: -1, maxBudget: 'a lot' }, cats).category, null);
 });
 
+test('OpenAI-compatible providers get the configured model, key and abort signal', async (t) => {
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, `${configured.url}/chat/completions`);
+    assert.equal(options.signal, signal);
+    assert.equal(options.headers.Authorization, 'Bearer test-only');
+    const body = JSON.parse(options.body);
+    assert.equal(body.model, 'chosen-model');
+    assert.equal(body.messages[0].role, 'system');
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'reply' } }] }) };
+  });
+  assert.equal(await completeChat(configured, 'system', [{ role: 'user', content: 'hello' }], signal), 'reply');
+});
+
 test('chat endpoint allows guests, bounds inputs, degrades without AI and limits each user', async (t) => {
-  const previous = process.env.ANTHROPIC_API_KEY;
-  process.env.ANTHROPIC_API_KEY = '';
-  t.after(() => { if (previous === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = previous; });
+  const previous = process.env.AI_PROVIDER;
+  process.env.AI_PROVIDER = '';
+  t.after(() => { if (previous === undefined) delete process.env.AI_PROVIDER; else process.env.AI_PROVIDER = previous; });
   t.mock.method(User, 'findById', async (_id) => ({ ...user, _id, status: 'active' }));
   const { default: app } = await import('../src/app.js');
   const { signToken } = await import('../src/middleware/auth.js');

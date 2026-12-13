@@ -47,19 +47,21 @@ r.post('/chat', optionalAuth, limit, wrap(async (req, res) => {
 // ---- AI request extraction (buyer wizard, step 1). Suggestions only; the buyer reviews and applies them. ----
 const CONDITIONS = ['any', 'new', 'used', 'refurbished'];
 const clean = (v, max) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
-const amount = (v) => (Number.isFinite(v) && v > 0 && v < 1e10 ? Math.round(v) : null);
+// Models without strict JSON may send numbers as strings ("50000"); coerce, never guess.
+const amount = (v) => { const n = typeof v === 'string' ? Number(v.replace(/[,\s]/g, '')) : v; return Number.isFinite(n) && n > 0 && n < 1e10 ? Math.round(n) : null; };
 
 export function sanitizeExtraction(raw, categories) {
   const cat = categories.find((c) => c.name.toLowerCase() === clean(raw?.category, 80).toLowerCase());
   let min = amount(raw?.minBudget); let max = amount(raw?.maxBudget);
   if (min && max && min > max) [min, max] = [max, min];
-  const qty = Number.isInteger(raw?.quantity) && raw.quantity > 0 && raw.quantity <= 100000 ? raw.quantity : null;
+  const q = Number(raw?.quantity);
+  const qty = Number.isInteger(q) && q > 0 && q <= 100000 ? q : null;
   const specs = (Array.isArray(raw?.specs) ? raw.specs : []).map((s) => ({ label: clean(s?.label, 60), value: clean(s?.value, 200) })).filter((s) => s.label && s.value).slice(0, 12);
   return {
     title: clean(raw?.title, 160) || null,
     category: cat ? { id: String(cat._id), name: cat.name } : null,
     brand: clean(raw?.brand, 80) || null,
-    condition: CONDITIONS.includes(raw?.condition) && raw.condition !== 'any' ? raw.condition : null,
+    condition: CONDITIONS.includes(String(raw?.condition).toLowerCase()) && String(raw.condition).toLowerCase() !== 'any' ? String(raw.condition).toLowerCase() : null,
     quantity: qty, minBudget: min, maxBudget: max,
     specs, deliveryCity: clean(raw?.deliveryCity, 80) || null,
   };
@@ -75,17 +77,10 @@ r.post('/extract-request', protect, allow('buyer'), limit, wrap(async (req, res)
   const unavailable = { available: false, code: 'AI_UNAVAILABLE', message: 'AI is unavailable right now. Fill the details yourself.' };
   if (!config) return res.json(unavailable);
   const categories = await Category.find({ active: true }).select('name').lean();
-  const schema = {
-    type: 'object', additionalProperties: false,
-    required: ['title', 'category', 'brand', 'condition', 'quantity', 'minBudget', 'maxBudget', 'specs', 'deliveryCity'],
-    properties: {
-      title: { type: 'string' }, category: { type: 'string', enum: ['', ...categories.map((c) => c.name)] }, brand: { type: 'string' },
-      condition: { type: 'string', enum: ['', 'new', 'used', 'refurbished'] }, quantity: { type: 'integer' },
-      minBudget: { type: 'number' }, maxBudget: { type: 'number' }, deliveryCity: { type: 'string' },
-      specs: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'value'], properties: { label: { type: 'string' }, value: { type: 'string' } } } },
-    },
-  };
-  const raw = await withAITimeout((signal) => extractJSON(config, EXTRACT_SYSTEM, text, schema, signal));
+  const system = `${EXTRACT_SYSTEM}
+Allowed category names: ${categories.map((c) => c.name).join(', ') || 'none'}.
+Return ONLY one JSON object, no other text: {"title":"","category":"","brand":"","condition":"","quantity":0,"minBudget":0,"maxBudget":0,"specs":[{"label":"","value":""}],"deliveryCity":""}`;
+  const raw = await withAITimeout((signal) => extractJSON(config, system, text, signal), config.timeout);
   if (!raw) return res.json(unavailable);
   res.json({ available: true, fields: sanitizeExtraction(raw, categories) });
 }));

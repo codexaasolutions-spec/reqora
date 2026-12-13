@@ -1,5 +1,5 @@
 import { AI_LIMITS, getAIConfig } from '../config/ai.js';
-import { completeChat } from './ai-provider.js';
+import { completeChat, parseJSON } from './ai-provider.js';
 import { ApiError } from './helpers.js';
 
 export const CHAT_TEXT = {
@@ -52,16 +52,10 @@ export function validateChat(body) {
 }
 
 export function parseChatPlan(text) {
-  const raw = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  const plan = JSON.parse(raw);
+  const plan = parseJSON(text);
   if (!plan || !['help', 'products', 'orders', 'request'].includes(plan.intent) || typeof plan.reply !== 'string' || plan.reply.length > 1600 || typeof plan.query !== 'string' || plan.query.length > 100 || !['en', 'ur', 'roman'].includes(plan.language)) throw new Error('Invalid AI response');
   return plan;
 }
-
-const PLAN_SCHEMA = {
-  type: 'object', additionalProperties: false, required: ['intent', 'query', 'reply', 'language'],
-  properties: { intent: { type: 'string', enum: ['help', 'products', 'orders', 'request'] }, query: { type: 'string' }, reply: { type: 'string' }, language: { type: 'string', enum: ['en', 'ur', 'roman'] } },
-};
 
 const SYSTEM = `You are REQORA's multilingual marketplace assistant. Understand English, Urdu and Roman Urdu and reply in the language of the latest user message. Only help with REQORA.
 Return ONLY JSON: {"intent":"help|products|orders|request","query":"short product search in English or empty","reply":"brief helpful response","language":"en|ur|roman"}.
@@ -77,7 +71,7 @@ export async function chatReply(input, user, dependencies) {
   let timer;
   try {
     const work = async () => {
-      const text = await (dependencies?.complete || completeChat)(config, `${SYSTEM}\nSigned-in role: ${user?.role || 'guest (not signed in)'}. Preferred language: ${input.language}.`, [...input.history, { role: 'user', content: input.message }], controller.signal, PLAN_SCHEMA);
+      const text = await (dependencies?.complete || completeChat)(config, `${SYSTEM}\nSigned-in role: ${user?.role || 'guest (not signed in)'}. Preferred language: ${input.language}.`, [...input.history, { role: 'user', content: input.message }], controller.signal);
       controller.signal.throwIfAborted();
       const plan = parseChatPlan(text);
       const copy = CHAT_TEXT[plan.language];
@@ -94,7 +88,7 @@ export async function chatReply(input, user, dependencies) {
       controller.signal.throwIfAborted();
       return response;
     };
-    return await Promise.race([work(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('AI timeout')); }, dependencies?.timeout ?? AI_LIMITS.timeout); })]);
+    return await Promise.race([work(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error('AI timeout')); }, dependencies?.timeout ?? config.timeout ?? AI_LIMITS.timeout); })]);
   } catch {
     // Deliberately do not log provider errors: they may contain messages or credentials.
     return fallback();
