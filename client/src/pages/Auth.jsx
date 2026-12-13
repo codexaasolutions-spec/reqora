@@ -6,6 +6,24 @@ import { errMsg } from '../lib/api';
 import { Logo } from '../components/Brand';
 import { Field } from '../components/ui';
 
+// Sign-in: one centred card on a softly lit backdrop, nothing beside it.
+const CenterShell = ({ title, sub, eyebrow, children }) => (
+  <div className="auth-center relative flex items-center justify-center px-5 py-14 lg:min-h-[calc(100vh-64px)]">
+    <div className="relative w-full max-w-[440px]">
+      <div className="auth-form-card">
+        <div className="mb-7 flex justify-center"><Logo /></div>
+        <div className="text-center">
+          {eyebrow && <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-cobalt"><span className="h-1.5 w-1.5 rounded-full bg-cobalt" />{eyebrow}</p>}
+          <h1 className="text-[28px] font-bold leading-tight tracking-tight">{title}</h1>
+          <p className="mb-7 mt-2 text-slate">{sub}</p>
+        </div>
+        {children}
+      </div>
+      <p className="mt-6 flex items-center justify-center gap-2 text-xs text-ink-faint"><ShieldCheck size={14} className="text-cobalt" />Encrypted sign-in. We never share your details.</p>
+    </div>
+  </div>
+);
+
 const Shell = ({ title, sub, eyebrow, children, aside }) => (
   <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1fr_1.05fr] lg:px-8">
     <div className="flex items-center justify-center lg:order-2">
@@ -68,20 +86,15 @@ export function Login() {
     } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   };
   return (
-    <Shell eyebrow="Welcome back" title="Sign in to REQORA" sub="Pick up where you left off: your requests, offers and orders."
-      aside={<>
-        <LivePreview />
-        <p className="max-w-md text-[26px] font-bold leading-snug">Every request, offer and order in one workspace.</p>
-        <Points items={['Buyer portal', 'Seller studio', 'Supplier hub', 'Admin console']} />
-      </>}>
+    <CenterShell eyebrow="Welcome back" title="Sign in to REQORA" sub="Pick up where you left off: your requests, offers and orders.">
       <form onSubmit={submit} className="space-y-5">
         <Field label="Email address"><input className="input" type="email" required autoComplete="email" placeholder="you@company.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
         <Field label="Password"><Password autoComplete="current-password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field>
         <ErrorLine err={err} />
         <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Signing in...' : <>Sign in <ArrowRight size={16} /></>}</button>
       </form>
-      <p className="mt-8 border-t border-line pt-6 text-center text-sm text-slate">New to REQORA? <Link to="/register" className="link">Create an account</Link></p>
-    </Shell>
+      <p className="mt-7 border-t border-line pt-6 text-center text-sm text-slate">New to REQORA? <Link to="/register" className="link">Create an account</Link></p>
+    </CenterShell>
   );
 }
 

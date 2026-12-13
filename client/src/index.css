@@ -462,3 +462,8 @@ a.footer-contact:hover { color: #fff; }
 @keyframes authOffer { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
 @keyframes authPulse { to { box-shadow: 0 0 0 9px rgba(0, 177, 192, 0); } }
 @media (prefers-reduced-motion: reduce) { .auth-offer { opacity: 1; } }
+
+/* Centred sign-in card */
+.auth-center { background: radial-gradient(60% 50% at 50% 0%, rgba(0, 177, 192, .10), transparent 70%), radial-gradient(40% 40% at 85% 90%, rgba(0, 131, 143, .07), transparent 70%); }
+.auth-form-card { border: 1px solid #E1E6E9; background: #fff; border-radius: 24px; padding: 40px 36px; box-shadow: 0 1px 2px rgba(17, 17, 17, .04), 0 24px 60px -24px rgba(0, 60, 66, .22); }
+@media (max-width: 480px) { .auth-form-card { padding: 28px 20px; border-radius: 20px; } }
