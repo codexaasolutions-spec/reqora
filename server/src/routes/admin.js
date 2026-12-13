@@ -4,6 +4,9 @@ import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, paging, escapeRegex, notify, audit } from '../utils/helpers.js';
 import { getSettings, SETTING_KEYS } from '../utils/settings.js';
 import { pickImage, removeUpload } from '../middleware/upload.js';
+import { getStoredAI, publicView, validateAIInput, saveAI, configFromStored } from '../utils/ai-settings.js';
+import { getAIConfig } from '../config/ai.js';
+import { completeChat, withAITimeout } from '../utils/ai-provider.js';
 
 const r = Router();
 r.use(protect, allow('admin'));
@@ -223,6 +226,36 @@ r.put('/settings', wrap(async (req, res) => {
   for (const k of allowed) if (req.body[k] !== undefined) await Setting.updateOne({ key: k }, { value: req.body[k] }, { upsert: true });
   await audit(req.user._id, 'settings.update', 'settings', req.body);
   res.json({ settings: await getSettings() });
+}));
+// AI settings (provider, model, key). The key is write-only: it is encrypted in Mongo and only its last 4 characters are shown.
+const envAIInUse = () => !!getAIConfig();
+r.get('/ai', wrap(async (_req, res) => {
+  const stored = await getStoredAI();
+  res.json({ ai: publicView(stored), source: stored?.provider ? 'admin' : envAIInUse() ? 'env' : 'none' });
+}));
+r.put('/ai', wrap(async (req, res) => {
+  const previous = await getStoredAI();
+  const { value, error } = validateAIInput(req.body, previous);
+  if (error) throw new ApiError(400, error);
+  if (value.provider && !value.model) throw new ApiError(400, 'Enter the model name');
+  if (value.provider === 'custom' && !value.baseUrl) throw new ApiError(400, 'A custom provider needs a base URL');
+  await saveAI(value);
+  // Never write the key into the audit log.
+  await audit(req.user._id, 'ai.settings.update', 'ai', { provider: value.provider, model: value.model, enabled: value.enabled, keyChanged: !!req.body.apiKey || !!req.body.clearKey });
+  res.json({ ai: publicView(value), source: value.provider ? 'admin' : envAIInUse() ? 'env' : 'none' });
+}));
+// Sends one tiny message with the form's values (unsaved ones included; a blank key keeps the saved one).
+r.post('/ai/test', wrap(async (req, res) => {
+  const { value, error } = validateAIInput(req.body, await getStoredAI());
+  if (error) throw new ApiError(400, error);
+  const config = configFromStored({ ...value, enabled: true });
+  if (!config) return res.json({ ok: false, message: 'Incomplete: choose a provider, enter the model name and an API key (local providers need no key).' });
+  const started = Date.now(); let failure = 'No reply';
+  const text = await withAITimeout(async (signal) => {
+    try { return await completeChat(config, 'Reply with the single word OK.', [{ role: 'user', content: 'Say OK' }], signal); } catch (e) { failure = String(e?.message || 'Request failed').slice(0, 120); throw e; }
+  }, config.timeout);
+  if (!text) return res.json({ ok: false, message: failure === 'No reply' ? `No reply within ${config.timeout / 1000}s` : `${failure}. Check the key, the model name and the base URL.` });
+  res.json({ ok: true, message: `Connected in ${((Date.now() - started) / 1000).toFixed(1)}s. Reply: "${text.trim().slice(0, 60)}"` });
 }));
 r.get('/audit', wrap(async (_req, res) => res.json({ items: await AuditLog.find().sort('-createdAt').limit(50).populate('actor', 'name').lean() })));
 

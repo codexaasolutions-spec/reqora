@@ -118,3 +118,20 @@ test('chat endpoint: guests allowed, no key -> 200 fallback, rate limited per us
   assert.equal(throttled.status, 429);
   assert.equal((await call(signToken({ _id: 'another-user', role: 'buyer' }))).status, 200);
 });
+
+test('admin AI settings: key encrypted at rest, never shown in full, blank key keeps the saved one', async () => {
+  const { encrypt, decrypt, publicView, validateAIInput, configFromStored } = await import('../src/utils/ai-settings.js');
+  const blob = encrypt('sk-secret-1234');
+  assert.ok(!blob.includes('sk-secret'));
+  assert.equal(decrypt(blob), 'sk-secret-1234');
+  const { value } = validateAIInput({ provider: 'gemini', model: 'gemini-2.0-flash', apiKey: 'sk-secret-1234' });
+  const view = publicView(value);
+  assert.equal(view.keyHint, '••••1234');
+  assert.ok(!JSON.stringify(view).includes('sk-secret'));
+  assert.equal(validateAIInput({ provider: 'gemini', model: 'x', apiKey: '' }, value).value.keyEnc, value.keyEnc);
+  assert.equal(validateAIInput({ provider: 'gemini', model: 'x', clearKey: true }, value).value.keyEnc, '');
+  assert.equal(configFromStored(value).key, 'sk-secret-1234');
+  assert.equal(configFromStored({ ...value, enabled: false }), null);
+  assert.ok(validateAIInput({ provider: 'nope' }).error);
+  assert.ok(validateAIInput({ provider: 'custom', baseUrl: 'ftp://x' }).error);
+});

@@ -11,8 +11,8 @@ export const DEFAULT_SETTINGS = {
 };
 export const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS);
 export async function getSettings() {
-  const rows = await Setting.find().lean();
+  const rows = await Setting.find({ key: { $in: SETTING_KEYS } }).lean();
   const out = { ...DEFAULT_SETTINGS };
-  rows.forEach((r) => { out[r.key] = r.value; });
+  rows.forEach((r) => { if (SETTING_KEYS.includes(r.key)) out[r.key] = r.value; });
   return out;
 }

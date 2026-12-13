@@ -2,7 +2,11 @@
 
 A floating assistant (bottom corner, `client/src/components/Assistant.jsx`) in both the public site and the workspaces. It works for guests; signed-in users can also ask about their own orders and requests. English, Urdu and Roman Urdu. The conversation is kept in `sessionStorage` for the tab.
 
-## Enable in Railway
+## Enable from the admin panel
+
+Admin → Settings → **AI assistant & request autofill**: choose the provider, enter the model name and paste the API key, then **Test connection** and **Save**. Changes apply within 30 seconds; no redeploy or Railway variables are needed. The key is stored encrypted (AES-256-GCM, derived from `JWT_SECRET`) and only its last 4 characters are ever shown. If `JWT_SECRET` changes, enter the key again. Environment variables below still work as a fallback when nothing is saved in admin.
+
+## Fallback: environment variables
 
 Set these in the **server service's environment variables**, then redeploy. Nothing is hardcoded; any provider can be used.
 

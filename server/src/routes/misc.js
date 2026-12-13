@@ -4,7 +4,7 @@ import { protect, allow } from '../middleware/auth.js';
 import { wrap } from '../utils/helpers.js';
 import { getSettings } from '../utils/settings.js';
 import { words } from '../utils/extract.js';
-import { getAIConfig } from '../config/ai.js';
+import { aiConfig } from '../utils/ai-settings.js';
 import { completeChat, withAITimeout } from '../utils/ai-provider.js';
 
 export const notifications = Router();
@@ -163,7 +163,7 @@ dashboard.get('/insights/summary', allow('seller'), wrap(async (req, res) => {
   const key = `ai-insights:${req.user._id}`;
   const cached = await Setting.findOne({ key }).lean();
   if (cached?.value?.at && Date.now() - new Date(cached.value.at).getTime() < 86400000) return res.json({ summary: cached.value.text });
-  const config = getAIConfig();
+  const config = await aiConfig();
   if (!config) return res.json({ summary: null });
   const since30 = new Date(Date.now() - 30 * 86400000); const since60 = new Date(Date.now() - 60 * 86400000);
   const myCats = await Product.find({ seller: req.user._id, status: 'active' }).distinct('category');

@@ -23,7 +23,7 @@ export async function completeChat(config, system, messages, signal, { fast = fa
       ...(config.provider === 'openai' ? { max_completion_tokens: AI_LIMITS.output } : { max_tokens: AI_LIMITS.output }),
     }),
   });
-  if (!response.ok) throw new Error('AI provider unavailable');
+  if (!response.ok) throw new Error(`Provider returned HTTP ${response.status}`);
   const result = await response.json();
   const text = result.choices?.[0]?.message?.content;
   if (typeof text !== 'string' || !text.trim()) throw new Error('Empty AI response');
@@ -69,7 +69,7 @@ export async function chatWithTools(config, system, messages, tools, signal) {
       ...(config.provider === 'openai' ? { max_completion_tokens: AI_LIMITS.output } : { max_tokens: AI_LIMITS.output }),
     }),
   });
-  if (!response.ok) throw new Error('AI provider unavailable');
+  if (!response.ok) throw new Error(`Provider returned HTTP ${response.status}`);
   const msg = (await response.json()).choices?.[0]?.message;
   if (!msg) throw new Error('Empty AI response');
   const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];

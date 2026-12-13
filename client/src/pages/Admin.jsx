@@ -163,6 +163,65 @@ export function AdminOffers() {
   );
 }
 
+// ---- AI settings: provider, model and key are managed here (no Railway variables needed). ----
+const AI_PRESETS = [
+  ['gemini', 'Google Gemini', 'gemini-2.0-flash', 'Free tier. Key from aistudio.google.com'],
+  ['groq', 'Groq', 'llama-3.3-70b-versatile', 'Free tier. Key from console.groq.com'],
+  ['openrouter', 'OpenRouter', 'meta-llama/llama-3.3-70b-instruct:free', 'Models ending in ":free" cost nothing. Key from openrouter.ai'],
+  ['openai', 'OpenAI (ChatGPT)', 'gpt-4o-mini', 'Paid. Key from platform.openai.com'],
+  ['xai', 'xAI (Grok)', 'grok-3-mini', 'Key from console.x.ai'],
+  ['deepseek', 'DeepSeek', 'deepseek-chat', 'Key from platform.deepseek.com'],
+  ['mistral', 'Mistral', 'mistral-small-latest', 'Key from console.mistral.ai'],
+  ['anthropic', 'Anthropic (Claude)', 'claude-haiku-5-5', 'Paid. Key from console.anthropic.com'],
+  ['ollama', 'Ollama (local)', 'llama3.2', 'No key. The server must reach the Ollama URL (not your PC\'s localhost when hosted).'],
+  ['lmstudio', 'LM Studio (local)', 'local-model', 'No key. Same note as Ollama.'],
+  ['custom', 'Custom (OpenAI-compatible)', '', 'Any /v1 chat-completions API. Base URL required.'],
+];
+function AISettings() {
+  const toast = useToast();
+  const d = useFetch('/admin/ai');
+  const [f, setF] = useState(null); const [key, setKey] = useState(''); const [busy, setBusy] = useState(''); const [test, setTest] = useState(null);
+  useEffect(() => { if (d.data) { setF(d.data.ai); setKey(''); } }, [d.data]);
+  if (!f) return null;
+  const preset = AI_PRESETS.find((p) => p[0] === f.provider);
+  const local = ['ollama', 'lmstudio'].includes(f.provider);
+  const body = (extra = {}) => ({ ...f, apiKey: key, timeoutMs: Number(f.timeoutMs) || 8000, ...extra });
+  const save = async (extra) => {
+    setBusy('save'); setTest(null);
+    try { await api.put('/admin/ai', body(extra)); toast('AI settings saved'); d.reload(); } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(''); }
+  };
+  const runTest = async () => {
+    setBusy('test'); setTest(null);
+    try { const { data } = await api.post('/admin/ai/test', body(), { timeout: 70000 }); setTest(data); } catch (e) { setTest({ ok: false, message: errMsg(e) }); } finally { setBusy(''); }
+  };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save(); }} className="mt-8 max-w-3xl">
+      <Section title="AI assistant & request autofill">
+        <p className="-mt-1 mb-4 text-sm text-slate">Choose any AI provider and paste its API key. Changes apply within 30 seconds, no redeploy needed. The key is stored encrypted and is never shown again in full.</p>
+        <p className="mb-4 text-xs"><span className={`rounded-full px-2 py-0.5 font-semibold ${d.data.source === 'none' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{d.data.source === 'admin' ? (f.enabled ? 'Using these settings' : 'Turned off') : d.data.source === 'env' ? 'Using server environment variables (save here to override)' : 'AI is off: not configured'}</span></p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Provider" hint={preset?.[3]}><select className="input" value={f.provider} onChange={(e) => { const p = AI_PRESETS.find((x) => x[0] === e.target.value); setF({ ...f, provider: e.target.value, model: f.model && f.provider === e.target.value ? f.model : (p?.[2] || '') }); }}>
+            <option value="">— Choose —</option>{AI_PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+          <Field label="Model name" hint={preset?.[2] ? `For example ${preset[2]}. Use the exact name from the provider.` : 'Exact model name from the provider.'}><input className="input" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} placeholder={preset?.[2] || 'model-name'} /></Field>
+          {!local && <Field label="API key" hint={f.hasKey ? `Saved key ${f.keyHint}. Leave blank to keep it.` : f.keyUnreadable ? 'The saved key can no longer be read (server secret changed). Enter it again.' : 'Paste the key from the provider.'}>
+            <input className="input" type="password" autoComplete="new-password" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={f.hasKey ? f.keyHint : 'Paste API key'} /></Field>}
+          <Field label="Base URL" hint={f.provider === 'custom' ? 'Required, e.g. https://my-llm.example.com/v1' : 'Optional. Only to use a different host (e.g. your Ollama server).'}><input className="input" value={f.baseUrl} onChange={(e) => setF({ ...f, baseUrl: e.target.value })} placeholder={f.provider === 'custom' ? 'https://…/v1' : 'Default'} /></Field>
+          <Field label="Fast model (optional)" hint="Cheaper model for request autofill. Blank = same as the model."><input className="input" value={f.fastModel} onChange={(e) => setF({ ...f, fastModel: e.target.value })} /></Field>
+          <Field label="Timeout (seconds)" hint="8 is fine for hosted APIs. Raise it for slow local models (max 60)."><input className="input" type="number" min="2" max="60" value={Math.round((Number(f.timeoutMs) || 8000) / 1000)} onChange={(e) => setF({ ...f, timeoutMs: Number(e.target.value) * 1000 })} /></Field>
+        </div>
+        <label className="mt-5 flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> AI features on</label>
+        <p className="mt-2 text-xs text-ink-faint">The chat assistant needs a model that supports tool (function) calling; most hosted models do. Without working AI, the site shows "AI unavailable" and everything else works normally.</p>
+        {test && <p role="status" className={`mt-4 rounded-lg px-3 py-2 text-sm ${test.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{test.ok ? '✓ ' : '✕ '}{test.message}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {f.hasKey && <button type="button" className="btn-ghost text-rose-700" disabled={!!busy} onClick={() => { if (window.confirm('Remove the saved API key?')) save({ clearKey: true, apiKey: '' }); }}>Remove key</button>}
+          <button type="button" className="btn-secondary" disabled={!!busy || !f.provider} onClick={runTest}>{busy === 'test' ? 'Testing…' : 'Test connection'}</button>
+          <button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save AI settings'}</button>
+        </div>
+      </Section>
+    </form>
+  );
+}
+
 export function AdminSettings() {
   const toast = useToast();
   const d = useFetch('/admin/settings'); const [f, setF] = useState(null);
@@ -212,6 +271,7 @@ export function AdminSettings() {
           <div className="flex justify-end"><button className="btn-primary px-6">Save settings</button></div>
         </form>)}
         {ask && <Confirm title="Save platform settings?" message="Changes apply to the whole marketplace immediately: commission, delivery fees, request expiry and escalation timing." confirmLabel="Save" onClose={() => setAsk(false)} onConfirm={() => save()} />}
+      <AISettings />
       </State>
     </>
   );

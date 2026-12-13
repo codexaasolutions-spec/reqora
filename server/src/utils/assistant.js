@@ -1,5 +1,5 @@
 import { Product, Order, User, Category, BuyerRequest, Offer } from '../models/index.js';
-import { getAIConfig } from '../config/ai.js';
+import { aiConfig } from './ai-settings.js';
 import { chatWithTools } from './ai-provider.js';
 import { escapeRegex, ApiError } from './helpers.js';
 import { getSettings } from './settings.js';
@@ -120,7 +120,7 @@ const SYSTEM = `You are REQORA's assistant. REQORA is a Pakistani marketplace wh
 
 // Runs the tool loop: model -> tools -> model ... (max 4 rounds). Returns { reply, links, available }.
 export async function assistantReply(messages, user, deps = {}) {
-  const config = deps.config === undefined ? getAIConfig() : deps.config;
+  const config = deps.config === undefined ? await aiConfig() : deps.config;
   const fallback = { available: false, reply: UNAVAILABLE, links: FALLBACK_LINKS };
   if (!config) return fallback;
   const call = deps.chat || chatWithTools;
