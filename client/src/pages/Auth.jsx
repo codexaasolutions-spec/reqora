@@ -6,23 +6,38 @@ import { errMsg } from '../lib/api';
 import { Logo } from '../components/Brand';
 import { Field } from '../components/ui';
 
-// Sign-in: one centred card on a softly lit backdrop, nothing beside it.
-const CenterShell = ({ title, sub, eyebrow, children }) => (
-  <div className="auth-center relative flex items-center justify-center px-5 py-14 lg:min-h-[calc(100vh-64px)]">
-    <div className="relative w-full max-w-[440px]">
-      <div className="auth-form-card">
-        <div className="mb-7 flex justify-center"><Logo /></div>
-        <div className="text-center">
-          {eyebrow && <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-cobalt"><span className="h-1.5 w-1.5 rounded-full bg-cobalt" />{eyebrow}</p>}
-          <h1 className="text-[28px] font-bold leading-tight tracking-tight">{title}</h1>
-          <p className="mb-7 mt-2 text-slate">{sub}</p>
+// Sign-in: a frosted glass card floating over a dark stage of drifting turquoise light.
+// The card tilts a little and a spotlight follows the pointer.
+const CenterShell = ({ title, sub, eyebrow, children }) => {
+  const move = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    e.currentTarget.style.setProperty('--mx', `${x * 100}%`); e.currentTarget.style.setProperty('--my', `${y * 100}%`);
+    e.currentTarget.style.setProperty('--rx', `${(0.5 - y) * 5}deg`); e.currentTarget.style.setProperty('--ry', `${(x - 0.5) * 7}deg`);
+  };
+  const leave = (e) => { e.currentTarget.style.setProperty('--rx', '0deg'); e.currentTarget.style.setProperty('--ry', '0deg'); };
+  return (
+    <div className="auth-stage relative flex items-center justify-center overflow-hidden px-5 py-16 lg:min-h-[calc(100vh-64px)]">
+      <span className="auth-blob auth-blob-1" /><span className="auth-blob auth-blob-2" /><span className="auth-blob auth-blob-3" />
+      <span className="auth-grid" />
+      {Array.from({ length: 14 }, (_, i) => <span key={i} className="auth-spark" style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i * 0.9) % 9}s`, animationDuration: `${9 + (i % 5) * 2}s` }} />)}
+      <div className="relative w-full max-w-[440px]">
+        <div className="glass-card" onMouseMove={move} onMouseLeave={leave}>
+          <div className="relative">
+            <div className="glass-in mb-7 flex justify-center" style={{ '--d': '.15s' }}><Logo tone="light" /></div>
+            <div className="text-center">
+              {eyebrow && <p className="glass-in mb-3 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-turquoise" style={{ '--d': '.25s' }}><span className="auth-pulse" />{eyebrow}</p>}
+              <h1 className="glass-in text-[30px] font-bold leading-tight tracking-tight text-white" style={{ '--d': '.32s' }}>{title}</h1>
+              <p className="glass-in mb-7 mt-2 text-white/60" style={{ '--d': '.4s' }}>{sub}</p>
+            </div>
+            <div className="glass-in" style={{ '--d': '.5s' }}>{children}</div>
+          </div>
         </div>
-        {children}
+        <p className="glass-in mt-6 flex items-center justify-center gap-2 text-xs text-white/50" style={{ '--d': '.7s' }}><ShieldCheck size={14} className="text-turquoise" />Encrypted sign-in. We never share your details.</p>
       </div>
-      <p className="mt-6 flex items-center justify-center gap-2 text-xs text-ink-faint"><ShieldCheck size={14} className="text-cobalt" />Encrypted sign-in. We never share your details.</p>
     </div>
-  </div>
-);
+  );
+};
 
 const Shell = ({ title, sub, eyebrow, children, aside }) => (
   <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1fr_1.05fr] lg:px-8">
@@ -93,7 +108,7 @@ export function Login() {
         <ErrorLine err={err} />
         <button className="btn-primary w-full py-3" disabled={busy}>{busy ? 'Signing in...' : <>Sign in <ArrowRight size={16} /></>}</button>
       </form>
-      <p className="mt-7 border-t border-line pt-6 text-center text-sm text-slate">New to REQORA? <Link to="/register" className="link">Create an account</Link></p>
+      <p className="mt-7 border-t border-white/10 pt-6 text-center text-sm text-white/60">New to REQORA? <Link to="/register" className="font-semibold text-turquoise underline-offset-4 hover:underline">Create an account</Link></p>
     </CenterShell>
   );
 }
