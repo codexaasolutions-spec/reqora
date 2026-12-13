@@ -1,24 +1,49 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { Eye, EyeOff, ArrowRight, AlertCircle } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight, AlertCircle, ShieldCheck, Star, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { errMsg, demoPhoto } from '../lib/api';
+import { errMsg } from '../lib/api';
+import { Logo } from '../components/Brand';
 import { Field } from '../components/ui';
 
-const Shell = ({ title, sub, children, aside, pic = 'work-desk' }) => (
-  <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1fr_1fr] lg:px-8">
+const Shell = ({ title, sub, eyebrow, children, aside }) => (
+  <div className="mx-auto grid max-w-7xl gap-10 px-5 py-10 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1fr_1.05fr] lg:px-8">
     <div className="flex items-center justify-center lg:order-2">
       <div className="w-full max-w-md">
-        <h1 className="text-[30px] leading-tight">{title}</h1>
+        {eyebrow && <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-semibold uppercase tracking-[0.14em] text-cobalt"><span className="h-1.5 w-1.5 rounded-full bg-cobalt" />{eyebrow}</p>}
+        <h1 className="text-[32px] font-bold leading-tight tracking-tight">{title}</h1>
         <p className="mb-8 mt-2 text-slate">{sub}</p>
         {children}
+        <p className="mt-6 flex items-center justify-center gap-2 text-xs text-ink-faint"><ShieldCheck size={14} className="text-cobalt" />Encrypted sign-in. We never share your details.</p>
       </div>
     </div>
-    <aside className="relative hidden overflow-hidden rounded-2xl border border-line bg-surface-2 lg:block">
-      <img src={demoPhoto(pic)} alt="" className="absolute inset-0 h-full w-full object-cover" />
-      <div className="absolute inset-x-0 bottom-0 bg-ivory/95 p-8">{aside}</div>
+    <aside className="auth-panel relative hidden overflow-hidden rounded-[28px] p-10 text-white lg:flex lg:flex-col">
+      <Logo tone="light" />
+      <div className="relative mt-auto">{aside}</div>
     </aside>
   </div>
+);
+
+// The live marketplace preview on the dark panel: one request and the offers it is getting.
+const LivePreview = () => (
+  <div className="relative mb-10 space-y-3">
+    <div className="auth-card max-w-sm">
+      <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.12em] text-white/50"><span>Buyer request</span><span className="flex items-center gap-1.5 text-turquoise"><span className="auth-pulse" />Live</span></div>
+      <p className="mt-2 text-[15px] font-semibold">Wireless headphones, noise cancelling</p>
+      <p className="mt-1 text-sm text-white/60">Budget Rs 25,000 · Lahore</p>
+    </div>
+    {[['TechHub Store', 'Rs 22,500', '4.9', '1.2s'], ['Audio Point', 'Rs 23,900', '4.7', '2.4s']].map(([n, p, r, d], i) => (
+      <div key={n} className="auth-card auth-offer ml-10 flex max-w-sm items-center justify-between" style={{ animationDelay: `${0.4 + i * 0.5}s` }}>
+        <div><p className="text-sm font-semibold">{n}</p><p className="mt-0.5 flex items-center gap-1 text-xs text-white/55"><Star size={11} className="fill-turquoise text-turquoise" />{r} · offered</p></div>
+        <span className="rounded-full bg-turquoise/15 px-3 py-1 text-sm font-semibold text-turquoise">{p}</span>
+      </div>))}
+  </div>
+);
+
+const Points = ({ items }) => (
+  <ul className="mt-6 grid grid-cols-2 gap-x-6 gap-y-3 text-sm text-white/70">
+    {items.map((t) => <li key={t} className="flex items-center gap-2"><CheckCircle2 size={15} className="text-turquoise" />{t}</li>)}
+  </ul>
 );
 
 const Password = ({ value, onChange, autoComplete }) => {
@@ -43,12 +68,11 @@ export function Login() {
     } catch (x) { setErr(errMsg(x)); } finally { setBusy(false); }
   };
   return (
-    <Shell title="Sign in" sub="Sign in to your REQORA workspace."
+    <Shell eyebrow="Welcome back" title="Sign in to REQORA" sub="Pick up where you left off: your requests, offers and orders."
       aside={<>
-        <p className="text-lg font-medium text-heading">Every request, offer and order in one workspace.</p>
-        <ul className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-sm text-slate">
-          {['Buyer portal', 'Seller studio', 'Supplier hub', 'Admin console'].map((t) => <li key={t} className="flex items-center gap-2"><span className="h-1 w-1 rounded-full bg-cobalt" />{t}</li>)}
-        </ul>
+        <LivePreview />
+        <p className="max-w-md text-[26px] font-bold leading-snug">Every request, offer and order in one workspace.</p>
+        <Points items={['Buyer portal', 'Seller studio', 'Supplier hub', 'Admin console']} />
       </>}>
       <form onSubmit={submit} className="space-y-5">
         <Field label="Email address"><input className="input" type="email" required autoComplete="email" placeholder="you@company.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} /></Field>
@@ -78,10 +102,12 @@ export function Register() {
   };
   const strength = Math.min(4, [f.password.length >= 8, /[A-Z]/.test(f.password), /\d/.test(f.password), /[^A-Za-z0-9]/.test(f.password)].filter(Boolean).length);
   return (
-    <Shell title="Create your account" sub="Choose how you want to use REQORA. You can always create another account later."
-      pic="lounge-chair" aside={<>
-        <p className="text-lg font-medium text-heading">Buyers post what they need. Sellers compete to supply it.</p>
-        <p className="mt-2 text-sm text-slate">And when nobody stocks it, suppliers source it for you.</p>
+    <Shell eyebrow="Join REQORA" title="Create your account" sub="Choose how you want to use REQORA. You can always create another account later."
+      aside={<>
+        <LivePreview />
+        <p className="max-w-md text-[26px] font-bold leading-snug">Buyers post what they need. Sellers compete to supply it.</p>
+        <p className="mt-3 max-w-md text-white/60">And when nobody stocks it, suppliers source it for you.</p>
+        <Points items={['Free to join', 'Verified sellers', 'Secure payments', 'Live offers']} />
       </>}>
       <div className="mb-6 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Account type">
         {ROLES.map(([r, , t, s]) => (

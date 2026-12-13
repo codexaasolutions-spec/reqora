@@ -445,3 +445,20 @@ a.footer-contact:hover { color: #fff; }
 @keyframes ambientA { from { transform: translate3d(0, 0, 0) scale(1); opacity: .8; } to { transform: translate3d(18%, 14%, 0) scale(1.15); opacity: 1; } }
 @keyframes ambientB { from { transform: translate3d(0, 0, 0) scale(1.1); opacity: 1; } to { transform: translate3d(-16%, -12%, 0) scale(.95); opacity: .75; } }
 @keyframes tileSheen { 0% { transform: translateX(-140%) skewX(-18deg); } 18%, 100% { transform: translateX(140%) skewX(-18deg); } }
+
+/* Premium dark panel on the sign-in and register pages */
+.auth-panel { background: radial-gradient(120% 90% at 20% 0%, #1E2427 0%, #111111 55%, #0A0B0C 100%); min-height: 620px; isolation: isolate; }
+.auth-panel::before, .auth-panel::after { content: ''; position: absolute; border-radius: 9999px; filter: blur(70px); z-index: -1; pointer-events: none; }
+.auth-panel::before { width: 420px; height: 420px; right: -120px; top: -80px; background: rgba(0, 177, 192, .32); animation: authGlowA 14s ease-in-out infinite alternate; }
+.auth-panel::after { width: 360px; height: 260px; left: -80px; bottom: -60px; background: rgba(0, 131, 143, .30); animation: authGlowB 18s ease-in-out infinite alternate; }
+.auth-panel > * { position: relative; }
+.auth-panel .brand-word { color: #fff; }
+.auth-panel { background-image: radial-gradient(120% 90% at 20% 0%, #1E2427 0%, #111111 55%, #0A0B0C 100%), linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px); background-size: auto, 44px 44px, 44px 44px; background-blend-mode: screen; }
+.auth-card { border: 1px solid rgba(255, 255, 255, .09); background: rgba(255, 255, 255, .055); backdrop-filter: blur(14px); border-radius: 18px; padding: 16px 18px; box-shadow: 0 20px 50px -20px rgba(0, 0, 0, .7), inset 0 1px 0 rgba(255, 255, 255, .06); }
+.auth-offer { opacity: 0; animation: authOffer .7s cubic-bezier(.2, .8, .2, 1) forwards; }
+.auth-pulse { width: 7px; height: 7px; border-radius: 9999px; background: #00B1C0; box-shadow: 0 0 0 0 rgba(0, 177, 192, .6); animation: authPulse 1.8s ease-out infinite; }
+@keyframes authGlowA { to { transform: translate3d(-60px, 70px, 0) scale(1.1); } }
+@keyframes authGlowB { to { transform: translate3d(80px, -40px, 0) scale(1.15); } }
+@keyframes authOffer { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
+@keyframes authPulse { to { box-shadow: 0 0 0 9px rgba(0, 177, 192, 0); } }
+@media (prefers-reduced-motion: reduce) { .auth-offer { opacity: 1; } }
