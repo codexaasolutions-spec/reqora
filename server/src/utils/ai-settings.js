@@ -73,8 +73,9 @@ export function validateAIInput(body, previous) {
     baseUrl: baseUrl.slice(0, 300), timeoutMs, enabled: body?.enabled !== false, keyEnc: previous?.keyEnc || '',
   };
   if (body?.clearKey) value.keyEnc = '';
-  const newKey = typeof body?.apiKey === 'string' ? body.apiKey.trim() : '';
-  if (newKey) value.keyEnc = encrypt(newKey.slice(0, 500));
+  // Any key format is accepted (no prefix or character rules); only surrounding spaces/quotes from copy-paste are removed.
+  const newKey = typeof body?.apiKey === 'string' ? body.apiKey.trim().replace(/^["']+|["']+$/g, '').trim() : '';
+  if (newKey) value.keyEnc = encrypt(newKey.slice(0, 4000));
   return { value };
 }
 

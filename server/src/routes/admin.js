@@ -6,7 +6,7 @@ import { getSettings, SETTING_KEYS } from '../utils/settings.js';
 import { pickImage, removeUpload } from '../middleware/upload.js';
 import { getStoredAI, publicView, validateAIInput, saveAI, configFromStored } from '../utils/ai-settings.js';
 import { getAIConfig } from '../config/ai.js';
-import { completeChat, withAITimeout } from '../utils/ai-provider.js';
+import { completeChat, withAITimeout, listModels } from '../utils/ai-provider.js';
 
 const r = Router();
 r.use(protect, allow('admin'));
@@ -256,6 +256,19 @@ r.post('/ai/test', wrap(async (req, res) => {
   }, config.timeout);
   if (!text) return res.json({ ok: false, message: failure === 'No reply' ? `No reply within ${config.timeout / 1000}s` : `${failure}. Check the key, the model name and the base URL.` });
   res.json({ ok: true, message: `Connected in ${((Date.now() - started) / 1000).toFixed(1)}s. Reply: "${text.trim().slice(0, 60)}"` });
+}));
+// Live model list from the provider (uses the form's key/URL, or the saved key when the key field is blank).
+r.post('/ai/models', wrap(async (req, res) => {
+  const { value, error } = validateAIInput({ ...req.body, model: req.body?.model || 'list' }, await getStoredAI());
+  if (error) throw new ApiError(400, error);
+  const config = configFromStored({ ...value, enabled: true });
+  if (!config) return res.json({ ok: false, models: [], message: 'Choose a provider and enter its API key first.' });
+  try {
+    const models = await listModels(config);
+    res.json({ ok: true, models, message: `${models.length} models found` });
+  } catch (e) {
+    res.json({ ok: false, models: [], message: `${String(e?.message || 'Could not load models').slice(0, 120)}. Check the key and base URL, or type the model name.` });
+  }
 }));
 r.get('/audit', wrap(async (_req, res) => res.json({ items: await AuditLog.find().sort('-createdAt').limit(50).populate('actor', 'name').lean() })));
 

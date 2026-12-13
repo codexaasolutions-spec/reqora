@@ -82,6 +82,24 @@ export async function chatWithTools(config, system, messages, tools, signal) {
   return { text, toolCalls, message: { role: 'assistant', content: text, ...(calls.length && { tool_calls: calls.map((c, i) => ({ ...c, id: c.id || `call_${i}`, type: 'function' })) }) } };
 }
 
+// Models the configured key can use, straight from the provider (GET /models), sorted by name.
+export async function listModels(config) {
+  const signal = AbortSignal.timeout(12000);
+  if (config.provider === 'anthropic') {
+    const client = new Anthropic({ apiKey: config.key, maxRetries: 0, timeout: 12000 });
+    const ids = [];
+    for await (const m of client.models.list({ limit: 100 })) ids.push(m.id);
+    return ids.sort();
+  }
+  const headers = {};
+  if (config.key) headers.Authorization = `Bearer ${config.key}`;
+  const response = await fetch(`${config.url}/models`, { headers, signal, redirect: 'error' });
+  if (!response.ok) throw new Error(`Provider returned HTTP ${response.status}`);
+  const body = await response.json();
+  const rows = Array.isArray(body?.data) ? body.data : Array.isArray(body?.models) ? body.models : Array.isArray(body) ? body : [];
+  return [...new Set(rows.map((m) => String(m?.id || m?.name || m || '').replace(/^models\//, '')).filter(Boolean))].sort().slice(0, 500);
+}
+
 // Pulls the first JSON object out of a reply (models sometimes wrap it in ``` fences or add a sentence).
 export function parseJSON(text) {
   const start = text.indexOf('{'); const end = text.lastIndexOf('}');

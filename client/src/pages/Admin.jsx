@@ -164,23 +164,43 @@ export function AdminOffers() {
 }
 
 // ---- AI settings: provider, model and key are managed here (no Railway variables needed). ----
+// [id, label, models suggested in the dropdown, where to get a key]. "Load models" fetches the full live list from the provider.
 const AI_PRESETS = [
-  ['gemini', 'Google Gemini', 'gemini-2.0-flash', 'Free tier. Key from aistudio.google.com'],
-  ['groq', 'Groq', 'llama-3.3-70b-versatile', 'Free tier. Key from console.groq.com'],
-  ['openrouter', 'OpenRouter', 'meta-llama/llama-3.3-70b-instruct:free', 'Models ending in ":free" cost nothing. Key from openrouter.ai'],
-  ['openai', 'OpenAI (ChatGPT)', 'gpt-4o-mini', 'Paid. Key from platform.openai.com'],
-  ['xai', 'xAI (Grok)', 'grok-3-mini', 'Key from console.x.ai'],
-  ['deepseek', 'DeepSeek', 'deepseek-chat', 'Key from platform.deepseek.com'],
-  ['mistral', 'Mistral', 'mistral-small-latest', 'Key from console.mistral.ai'],
-  ['anthropic', 'Anthropic (Claude)', 'claude-haiku-5-5', 'Paid. Key from console.anthropic.com'],
-  ['ollama', 'Ollama (local)', 'llama3.2', 'No key. The server must reach the Ollama URL (not your PC\'s localhost when hosted).'],
-  ['lmstudio', 'LM Studio (local)', 'local-model', 'No key. Same note as Ollama.'],
-  ['custom', 'Custom (OpenAI-compatible)', '', 'Any /v1 chat-completions API. Base URL required.'],
+  ['gemini', 'Google Gemini', ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash', 'gemini-2.0-flash-lite'], 'Free tier. Key from aistudio.google.com'],
+  ['groq', 'Groq', ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b', 'moonshotai/kimi-k2-instruct'], 'Free tier. Key from console.groq.com'],
+  ['openrouter', 'OpenRouter', ['meta-llama/llama-3.3-70b-instruct:free', 'deepseek/deepseek-chat-v3-0324:free', 'qwen/qwen3-235b-a22b:free', 'google/gemini-2.0-flash-exp:free', 'mistralai/mistral-small-3.2-24b-instruct:free'], 'Models ending in ":free" cost nothing. Key from openrouter.ai'],
+  ['openai', 'OpenAI (ChatGPT)', ['gpt-5', 'gpt-5-mini', 'gpt-5-nano', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4.1-nano', 'gpt-4o', 'gpt-4o-mini'], 'Paid. Key from platform.openai.com'],
+  ['xai', 'xAI (Grok)', ['grok-4', 'grok-4-fast', 'grok-3', 'grok-3-mini'], 'Key from console.x.ai'],
+  ['anthropic', 'Anthropic (Claude)', ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-sonnet-5', 'claude-opus-5', 'claude-haiku-4-5'], 'Paid. Key from console.anthropic.com'],
+  ['deepseek', 'DeepSeek', ['deepseek-chat', 'deepseek-reasoner'], 'Key from platform.deepseek.com'],
+  ['mistral', 'Mistral', ['mistral-large-latest', 'mistral-medium-latest', 'mistral-small-latest', 'open-mistral-nemo'], 'Free tier available. Key from console.mistral.ai'],
+  ['perplexity', 'Perplexity', ['sonar', 'sonar-pro', 'sonar-reasoning'], 'Key from perplexity.ai/settings/api'],
+  ['together', 'Together AI', ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen2.5-72B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3'], 'Key from api.together.ai'],
+  ['ollama', 'Ollama (local)', ['llama3.2', 'llama3.1', 'qwen2.5', 'mistral', 'gemma3'], 'No key. The server must reach the Ollama URL (not your PC\'s localhost when hosted).'],
+  ['lmstudio', 'LM Studio (local)', [], 'No key. Same note as Ollama.'],
+  ['custom', 'Custom (OpenAI-compatible)', [], 'Any /v1 chat-completions API. Base URL required.'],
 ];
+const MANUAL = '__manual__';
+// Dropdown of suggested + live models, with "Other" for typing any model name by hand.
+function ModelPicker({ label, hint, value, onChange, options, optional }) {
+  const inList = !value || options.includes(value);
+  const [manual, setManual] = useState(!inList);
+  useEffect(() => { if (value && !options.includes(value)) setManual(true); }, [value, options]);
+  return (
+    <Field label={label} hint={hint}>
+      <select className="input" value={manual ? MANUAL : value} onChange={(e) => { if (e.target.value === MANUAL) { setManual(true); } else { setManual(false); onChange(e.target.value); } }}>
+        {optional ? <option value="">Same as the main model</option> : <option value="" disabled>— Choose a model —</option>}
+        {options.map((m) => <option key={m} value={m}>{m}</option>)}
+        <option value={MANUAL}>Other (type the model name)…</option>
+      </select>
+      {manual && <input className="input mt-2" value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="Exact model name, e.g. my-model-v2" spellCheck={false} autoFocus />}
+    </Field>
+  );
+}
 function AISettings() {
   const toast = useToast();
   const d = useFetch('/admin/ai');
-  const [f, setF] = useState(null); const [key, setKey] = useState(''); const [busy, setBusy] = useState(''); const [test, setTest] = useState(null);
+  const [f, setF] = useState(null); const [key, setKey] = useState(''); const [busy, setBusy] = useState(''); const [test, setTest] = useState(null); const [live, setLive] = useState({ provider: '', models: [] });
   useEffect(() => { if (d.data) { setF(d.data.ai); setKey(''); } }, [d.data]);
   if (!f) return null;
   const preset = AI_PRESETS.find((p) => p[0] === f.provider);
@@ -190,6 +210,11 @@ function AISettings() {
     setBusy('save'); setTest(null);
     try { await api.put('/admin/ai', body(extra)); toast('AI settings saved'); d.reload(); } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(''); }
   };
+  const loadModels = async () => {
+    setBusy('models'); setTest(null);
+    try { const { data } = await api.post('/admin/ai/models', body(), { timeout: 30000 }); setLive({ provider: f.provider, models: data.models }); setTest({ ok: data.ok, message: data.message }); } catch (e) { setTest({ ok: false, message: errMsg(e) }); } finally { setBusy(''); }
+  };
+  const options = [...new Set([...(preset?.[2] || []), ...(live.provider === f.provider ? live.models : [])])];
   const runTest = async () => {
     setBusy('test'); setTest(null);
     try { const { data } = await api.post('/admin/ai/test', body(), { timeout: 70000 }); setTest(data); } catch (e) { setTest({ ok: false, message: errMsg(e) }); } finally { setBusy(''); }
@@ -200,13 +225,14 @@ function AISettings() {
         <p className="-mt-1 mb-4 text-sm text-slate">Choose any AI provider and paste its API key. Changes apply within 30 seconds, no redeploy needed. The key is stored encrypted and is never shown again in full.</p>
         <p className="mb-4 text-xs"><span className={`rounded-full px-2 py-0.5 font-semibold ${d.data.source === 'none' ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700'}`}>{d.data.source === 'admin' ? (f.enabled ? 'Using these settings' : 'Turned off') : d.data.source === 'env' ? 'Using server environment variables (save here to override)' : 'AI is off: not configured'}</span></p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Provider" hint={preset?.[3]}><select className="input" value={f.provider} onChange={(e) => { const p = AI_PRESETS.find((x) => x[0] === e.target.value); setF({ ...f, provider: e.target.value, model: f.model && f.provider === e.target.value ? f.model : (p?.[2] || '') }); }}>
+          <Field label="Provider" hint={preset?.[3]}><select className="input" value={f.provider} onChange={(e) => { const p = AI_PRESETS.find((x) => x[0] === e.target.value); setF({ ...f, provider: e.target.value, model: p?.[2]?.[0] || '', fastModel: '' }); setTest(null); }}>
             <option value="">— Choose —</option>{AI_PRESETS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          <Field label="Model name" hint={preset?.[2] ? `For example ${preset[2]}. Use the exact name from the provider.` : 'Exact model name from the provider.'}><input className="input" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} placeholder={preset?.[2] || 'model-name'} /></Field>
-          {!local && <Field label="API key" hint={f.hasKey ? `Saved key ${f.keyHint}. Leave blank to keep it.` : f.keyUnreadable ? 'The saved key can no longer be read (server secret changed). Enter it again.' : 'Paste the key from the provider.'}>
+          <div><ModelPicker key={`m-${f.provider}`} label="Model" hint="Pick from the list, press Load models for every model your key can use, or choose Other to type any name." value={f.model} onChange={(v) => setF({ ...f, model: v })} options={options} />
+            <button type="button" className="mt-2 text-xs font-medium text-cobalt-300 hover:underline disabled:opacity-50" disabled={!!busy || !f.provider} onClick={loadModels}>{busy === 'models' ? 'Loading models…' : 'Load models from provider'}</button></div>
+          {!local && <Field label="API key" hint={f.hasKey ? `Saved key ${f.keyHint}. Leave blank to keep it.` : f.keyUnreadable ? 'The saved key can no longer be read (server secret changed). Enter it again.' : 'Paste the key exactly as the provider gives it. Any format is accepted.'}>
             <input className="input" type="password" autoComplete="new-password" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={f.hasKey ? f.keyHint : 'Paste API key'} /></Field>}
           <Field label="Base URL" hint={f.provider === 'custom' ? 'Required, e.g. https://my-llm.example.com/v1' : 'Optional. Only to use a different host (e.g. your Ollama server).'}><input className="input" value={f.baseUrl} onChange={(e) => setF({ ...f, baseUrl: e.target.value })} placeholder={f.provider === 'custom' ? 'https://…/v1' : 'Default'} /></Field>
-          <Field label="Fast model (optional)" hint="Cheaper model for request autofill. Blank = same as the model."><input className="input" value={f.fastModel} onChange={(e) => setF({ ...f, fastModel: e.target.value })} /></Field>
+          <ModelPicker key={`f-${f.provider}`} optional label="Fast model (optional)" hint="Cheaper model for request autofill." value={f.fastModel} onChange={(v) => setF({ ...f, fastModel: v })} options={options} />
           <Field label="Timeout (seconds)" hint="8 is fine for hosted APIs. Raise it for slow local models (max 60)."><input className="input" type="number" min="2" max="60" value={Math.round((Number(f.timeoutMs) || 8000) / 1000)} onChange={(e) => setF({ ...f, timeoutMs: Number(e.target.value) * 1000 })} /></Field>
         </div>
         <label className="mt-5 flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> AI features on</label>

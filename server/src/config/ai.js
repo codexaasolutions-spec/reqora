@@ -1,5 +1,5 @@
 // AI is provider-neutral. Everything comes from server env vars (Railway), never from the client or git:
-//   AI_PROVIDER  openai | gemini | xai | groq | openrouter | deepseek | mistral | ollama | lmstudio | anthropic | custom
+//   AI_PROVIDER  openai | gemini | xai | groq | openrouter | deepseek | mistral | perplexity | together | ollama | lmstudio | anthropic | custom
 //   AI_MODEL     the chat model name for that provider (required)
 //   AI_FAST_MODEL optional cheaper model for short extraction tasks (defaults to AI_MODEL)
 //   AI_API_KEY   the key (or the provider-specific variable below); local providers need none
@@ -13,6 +13,8 @@ export const AI_PROVIDERS = {
   openrouter: { url: 'https://openrouter.ai/api/v1', keyVar: 'OPENROUTER_API_KEY' },
   deepseek: { url: 'https://api.deepseek.com/v1', keyVar: 'DEEPSEEK_API_KEY' },
   mistral: { url: 'https://api.mistral.ai/v1', keyVar: 'MISTRAL_API_KEY' },
+  perplexity: { url: 'https://api.perplexity.ai', keyVar: 'PERPLEXITY_API_KEY' },
+  together: { url: 'https://api.together.xyz/v1', keyVar: 'TOGETHER_API_KEY' },
   ollama: { url: 'http://localhost:11434/v1', local: true },
   lmstudio: { url: 'http://localhost:1234/v1', local: true },
   anthropic: { keyVar: 'ANTHROPIC_API_KEY' },
