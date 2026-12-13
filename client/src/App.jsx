@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import FX from './components/FX';
 import { useAuth } from './context/AuthContext';
 import { PublicLayout } from './components/Public';
 const Layout = lazy(() => import('./components/Layout'));
@@ -43,6 +44,7 @@ export default function App() {
   return (
     <>
     <TopProgress />
+    <><FX />
     <Suspense fallback={<div className="mx-auto max-w-5xl p-8"><Loading /></div>}>
     <Routes>
       <Route element={<PublicLayout />}>
@@ -131,7 +133,7 @@ export default function App() {
         <Route path="payouts" element={<AdminPayouts />} />
       </Route>
     </Routes>
-    </Suspense>
+    </Suspense></>
     </>
   );
 }

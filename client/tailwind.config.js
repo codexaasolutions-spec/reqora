@@ -12,19 +12,19 @@ export default {
     extend: {
       colors: {
         // Surfaces: Cloud White page, Pure White cards
-        ivory: { DEFAULT: '#F5F7F8', 50: '#FFFFFF', 100: '#F5F7F8', 200: '#EAEEF0', 300: '#E1E6E9' },
-        pearl: '#F5F7F8',
-        surface: { DEFAULT: '#FFFFFF', 2: '#EAEEF0', 3: '#E1E6E9' },
+        ivory: { DEFAULT: 'rgb(var(--c-page) / <alpha-value>)', 50: 'rgb(var(--c-card) / <alpha-value>)', 100: 'rgb(var(--c-page) / <alpha-value>)', 200: 'rgb(var(--c-card2) / <alpha-value>)', 300: 'rgb(var(--c-card3) / <alpha-value>)' },
+        pearl: 'rgb(var(--c-page) / <alpha-value>)',
+        surface: { DEFAULT: 'rgb(var(--c-card) / <alpha-value>)', 2: 'rgb(var(--c-card2) / <alpha-value>)', 3: 'rgb(var(--c-card3) / <alpha-value>)' },
         // Deep Indigo stays dark for the few deliberate contrast panels (order hero, callouts)
         midnight: { DEFAULT: '#111111', 600: '#006E78', 700: '#00565E', 800: '#171C1F', 900: '#0B0D0E' },
         // Text
-        heading: '#111111',
-        graphite: '#111111',
-        slate: { DEFAULT: '#5F686D', light: '#6B757A' },
-        ink: { DEFAULT: '#1C2226', soft: '#5F686D', faint: '#6B757A' },
+        heading: 'rgb(var(--c-heading) / <alpha-value>)',
+        graphite: 'rgb(var(--c-heading) / <alpha-value>)',
+        slate: { DEFAULT: 'rgb(var(--c-slate) / <alpha-value>)', light: 'rgb(var(--c-faint) / <alpha-value>)' },
+        ink: { DEFAULT: 'rgb(var(--c-ink) / <alpha-value>)', soft: 'rgb(var(--c-slate) / <alpha-value>)', faint: 'rgb(var(--c-faint) / <alpha-value>)' },
         // Lines
-        line: { DEFAULT: '#E1E6E9', strong: '#C9D1D6' },
-        mist: '#EAEEF0',
+        line: { DEFAULT: 'rgb(var(--c-line) / <alpha-value>)', strong: 'rgb(var(--c-line2) / <alpha-value>)' },
+        mist: 'rgb(var(--c-card2) / <alpha-value>)',
         mistblue: { DEFAULT: '#D9F8FA', light: '#ECFBFC', dark: teal.DEFAULT },
         stone: { DEFAULT: '#A3ADB2', light: '#E1E6E9' },
         // Accents

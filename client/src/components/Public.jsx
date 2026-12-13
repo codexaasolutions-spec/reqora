@@ -7,6 +7,7 @@ import BottomNav from './BottomNav';
 import Assistant from './Assistant';
 import SearchBox from './SearchBox';
 import { useT, LangSwitch } from '../context/LangContext';
+import ThemeToggle from './ThemeToggle';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Logo } from './Brand';
@@ -48,6 +49,7 @@ export function PublicLayout() {
           </nav>
           <div className="ml-auto hidden w-full max-w-[260px] md:block"><MarketplaceSearch /></div>
           {showCart && <Link to="/cart" className="relative ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line text-heading md:ml-0" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white">{cart.count}</span>}</Link>}
+          <ThemeToggle className="hidden sm:grid" />
           <LangSwitch className="hidden sm:grid" />
           <div className="hidden shrink-0 items-center gap-5 lg:flex">
             {user ? <Link to={home} className="lux-btn-dark">{t('Workspace')} <ArrowRight size={15} className="rtl-flip" /></Link>
@@ -68,7 +70,7 @@ export function PublicLayout() {
               {LINKS.map(([to, l]) => (
                 <NavLink key={to} to={to} className={({ isActive }) => `rounded-lg px-3 py-3 text-[15px] font-medium ${isActive ? 'bg-surface-2 text-heading' : 'text-slate hover:bg-surface-2 hover:text-heading'}`}>{t(l)}</NavLink>
               ))}
-              <div className="flex items-center justify-between px-3 py-3 text-[15px] font-medium text-slate">{t('Language')} <LangSwitch /></div>
+              <div className="flex items-center justify-between px-3 py-3 text-[15px] font-medium text-slate">{t('Language')} <span className="flex items-center gap-2"><ThemeToggle /><LangSwitch /></span></div>
             </nav>
             <div className="mt-auto grid gap-2 border-t border-line p-5">
               {user ? <Link to={home} className="btn-primary py-3">{t('Open dashboard')}</Link>

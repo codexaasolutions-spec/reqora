@@ -15,6 +15,10 @@
     <link rel="preconnect" href="https://res.cloudinary.com" crossorigin />
     <link rel="preload" as="image" href="https://images.unsplash.com/photo-1568743478607-65089b6f6388?w=1920&q=75&auto=format&fit=crop" fetchpriority="high" />
     <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+      <script>
+      // Apply the saved theme (or the device setting) before the first paint so the page never flashes.
+      try { var t = localStorage.getItem('reqora-theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark-site'); } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -500,3 +500,55 @@ a.footer-contact:hover { color: #fff; }
 @keyframes btnShine { 0%, 60% { transform: translateX(-120%); } 100% { transform: translateX(120%); } }
 @media (max-width: 480px) { .glass-card { padding: 28px 20px; border-radius: 22px; } }
 @media (prefers-reduced-motion: reduce) { .glass-card { transform: none; } }
+
+/* ===== Site-wide motion layer (components/FX.jsx) ===== */
+/* Scroll reveal */
+.fx-reveal { opacity: 0; transform: translate3d(0, 34px, 0); filter: blur(6px); transition: opacity .9s cubic-bezier(.2,.8,.2,1), transform .9s cubic-bezier(.2,.8,.2,1), filter .9s ease; }
+.fx-reveal.fx-in { opacity: 1; transform: none; filter: none; }
+
+/* Hero accent: moving turquoise light through the words */
+.hero-accent { background: linear-gradient(100deg, #00B1C0 0%, #00B1C0 35%, #B8FBFF 50%, #00B1C0 65%, #00B1C0 100%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: accentFlow 5s ease-in-out 1.2s infinite; }
+@keyframes accentFlow { 0% { background-position: 100% 0; } 60%, 100% { background-position: 0% 0; } }
+
+/* Hero mouse parallax */
+.lux-hero .hero-media { translate: var(--px, 0) var(--py, 0); transition: translate .6s cubic-bezier(.2,.8,.2,1); }
+.lux-hero .hero-lights { translate: calc(var(--px, 0px) * -1.4) calc(var(--py, 0px) * -1.4); transition: translate .8s cubic-bezier(.2,.8,.2,1); }
+
+/* 3D tilt and spotlight on product and category tiles */
+.product-tile, .cat-tile { position: relative; transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform .35s cubic-bezier(.2,.8,.2,1); will-change: transform; }
+.product-tile::after, .cat-tile::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s ease; background: radial-gradient(280px circle at var(--sx, 50%) var(--sy, 50%), rgba(0, 177, 192, .16), transparent 60%); z-index: 3; }
+.product-tile:hover::after, .cat-tile:hover::after { opacity: 1; }
+
+/* Magnetic buttons glide back when the pointer leaves */
+.btn-primary, .hero-btn, .lux-btn-dark, .lux-btn-lg { transition-property: color, background-color, border-color, box-shadow, transform, translate, opacity; transition-duration: .25s; }
+
+/* Smoother route change */
+@media (prefers-reduced-motion: reduce) { .fx-reveal { opacity: 1; transform: none; filter: none; } .product-tile, .cat-tile { transform: none; } }
+
+/* ===== Colour tokens. html.dark-site switches the whole site to dark (toggle in main.jsx) ===== */
+:root { --c-page: 245 247 248; --c-card: 255 255 255; --c-card2: 234 238 240; --c-card3: 225 230 233; --c-heading: 17 17 17; --c-ink: 28 34 38; --c-slate: 95 104 109; --c-faint: 107 117 122; --c-line: 225 230 233; --c-line2: 201 209 214; }
+html.dark-site { color-scheme: dark; --c-page: 11 13 14; --c-card: 21 25 27; --c-card2: 29 34 37; --c-card3: 38 44 48; --c-heading: 242 245 246; --c-ink: 220 226 229; --c-slate: 158 169 175; --c-faint: 128 139 145; --c-line: 40 47 51; --c-line2: 56 64 69; }
+html.dark-site body { background: radial-gradient(70% 40% at 50% 0%, rgba(0,177,192,.06), transparent 70%) #0B0D0E; }
+html.dark-site .bg-white { background-color: rgb(21 25 27); }
+html.dark-site .bg-white\/95 { background-color: rgb(21 25 27 / .95); }
+html.dark-site ::-webkit-scrollbar-track { background: #15191B; }
+html.dark-site select.input option { background: #15191B; color: #F2F5F6; }
+html.dark-site .input { background: #15191B; }
+html.dark-site .metal, html.dark-site .img-missing, html.dark-site .tab-indicator, html.dark-site .table-shell thead, html.dark-site .table-shell tbody tr:hover, html.dark-site .request-detail-panel table .th { background: #1D2225; }
+html.dark-site .workspace-shell, html.dark-site .trust-strip { background: #0B0D0E; border-color: #282F33; }
+html.dark-site .workspace-header, html.dark-site .workspace-shell aside > div, html.dark-site .notification-inbox, html.dark-site .lux-card, html.dark-site .request-card, html.dark-site .lux-btn-light, html.dark-site .lux-search { background: #15191B; border-color: #282F33; color: #F2F5F6; }
+html.dark-site .lux-btn-light:hover, html.dark-site .hero-btn-outline:hover { background: #1D2225; color: #fff; }
+html.dark-site .lux-hero .lux-search { background: rgb(21 25 27 / .88); border-color: rgb(255 255 255 / .14); }
+html.dark-site .lux-header-search, html.dark-site .lux-header-search:focus-within { background: #15191B; border-color: #282F33; }
+html.dark-site .lux-header:not(.on-dark) { background: rgb(11 13 14 / .82); border-color: #1D2225; }
+html.dark-site .lux-header .brand-word { color: #F2F5F6; }
+html.dark-site .sweep-hover, html.dark-site [class*="bg-[#EDF1F3]"] { background-color: #15191B; }
+html.dark-site .shadow-sm, html.dark-site .shadow, html.dark-site .shadow-md { box-shadow: 0 1px 0 rgba(255,255,255,.03), 0 10px 30px -12px rgba(0,0,0,.6); }
+html.dark-site .auth-form-card { background: #15191B; border-color: #282F33; }
+html.dark-site .lux-h2, html.dark-site .lux-num, html.dark-site main .lux-display { color: #F2F5F6; }
+html.dark-site .lux-nav:hover, html.dark-site .lux-nav.is-active { color: #fff; }
+html.dark-site .lux-btn-dark:not(.lux-hero .lux-btn-dark) { background: #00B1C0; color: #0B0D0E; }
+html.dark-site .lux-btn-dark:not(.lux-hero .lux-btn-dark):hover { background: #19C6D4; }
+/* Smooth colour change when the theme is switched */
+html.theme-anim, html.theme-anim *, html.theme-anim *::before, html.theme-anim *::after { transition: background-color .4s ease, border-color .4s ease, color .4s ease, fill .4s ease !important; }
+.lux-header.on-dark .theme-toggle { color: #fff; border-color: rgb(255 255 255 / .22); }

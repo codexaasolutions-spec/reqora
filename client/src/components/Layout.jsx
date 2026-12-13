@@ -11,6 +11,7 @@ import { ScrollToTop } from './Public';
 import BottomNav from './BottomNav';
 import Assistant from './Assistant';
 import { useT, LangSwitch } from '../context/LangContext';
+import ThemeToggle from './ThemeToggle';
 
 // Five most-used destinations per role for the phone tab bar.
 const MOBILE = {
@@ -162,6 +163,7 @@ export default function Layout() {
           {user.role !== 'admin' && <Link to="/products" className="btn-ghost hidden md:inline-flex"><Search size={15} /> {t('Marketplace')}</Link>}
           {user.role === 'buyer' && <Link to="/cart" className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Cart, ${cart.count} items`}><ShoppingCart size={17} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{cart.count}</span>}</Link>}
           {user.role !== 'admin' && <Link to={`/${user.role}/messages`} className="relative hidden h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong sm:grid" aria-label={`Messages${chatUnread ? `, ${chatUnread} unread` : ''}`}><MessageSquare size={17} />{chatUnread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{chatUnread}</span>}</Link>}
+          <ThemeToggle className="hidden sm:grid" />
           <LangSwitch className="hidden sm:grid" />
           <Link to={`/${user.role}/notifications`} className="relative grid h-10 w-10 place-items-center rounded-lg border border-line text-slate transition-colors hover:text-heading hover:border-line-strong" aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`}>
             <Bell size={17} />{unread > 0 && <span className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-cobalt px-1 text-[10px] font-medium text-white ring-2 ring-ivory">{unread}</span>}
