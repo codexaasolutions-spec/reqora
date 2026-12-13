@@ -1,4 +1,5 @@
 import { Product, Order, User, Category, BuyerRequest, Offer } from '../models/index.js';
+import { semanticSearch } from './vector.js';
 import { aiConfig } from './ai-settings.js';
 import { chatWithTools } from './ai-provider.js';
 import { escapeRegex, ApiError } from './helpers.js';
@@ -62,6 +63,8 @@ export const tools = {
     // All words first; if nothing matches, any word.
     let rows = await find({ ...base, $and: terms.map(match) });
     if (!rows.length && terms.length > 1) rows = await find({ ...base, $or: terms.flatMap((t) => match(t).$or) });
+    // Still nothing: semantic search (AI service) finds items with the same meaning in other words.
+    if (!rows.length) rows = (await semanticSearch('product', String(query), { filter: base, limit: 6, minScore: 0.4 })) || [];
     return { products: rows.map((p) => ({ name: p.name, brand: p.brand || undefined, price: p.price, stock: p.stock, condition: p.condition, rating: p.rating?.count ? p.rating.avg : 'no ratings yet', url: `/products/${p._id}` })) };
   },
   async get_my_orders({ status }, user) {

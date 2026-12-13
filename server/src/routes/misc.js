@@ -1,7 +1,9 @@
 import { Router } from 'express';
-import { Notification, BuyerRequest, Offer, SourcingOffer, Order, Product, User, Dispute, Report, Payout, Category, Setting } from '../models/index.js';
+import { Notification, BuyerRequest, Offer, SourcingOffer, Order, Product, User, Dispute, Report, Payout, Category, Setting, PushSubscription } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
-import { wrap } from '../utils/helpers.js';
+import { wrap, ApiError } from '../utils/helpers.js';
+import { pushPublicKey } from '../utils/push.js';
+import { stripeReady } from '../utils/payments.js';
 import { getSettings } from '../utils/settings.js';
 import { words } from '../utils/extract.js';
 import { aiConfig } from '../utils/ai-settings.js';
@@ -16,6 +18,15 @@ notifications.get('/', wrap(async (req, res) => {
   ]);
   res.json({ items, unread });
 }));
+// Browser push: the public VAPID key (empty when the admin has not turned push on) and per-device subscriptions.
+notifications.get('/push/key', wrap(async (_req, res) => res.json({ publicKey: await pushPublicKey() })));
+notifications.post('/push/subscribe', wrap(async (req, res) => {
+  const s = req.body?.subscription || {};
+  if (!/^https:\/\/\S+$/.test(String(s.endpoint || '')) || !s.keys?.p256dh || !s.keys?.auth) throw new ApiError(400, 'Invalid push subscription');
+  await PushSubscription.findOneAndUpdate({ endpoint: s.endpoint }, { user: req.user._id, endpoint: s.endpoint, keys: { p256dh: String(s.keys.p256dh), auth: String(s.keys.auth) } }, { upsert: true });
+  res.json({ ok: true });
+}));
+notifications.post('/push/unsubscribe', wrap(async (req, res) => { await PushSubscription.deleteOne({ endpoint: String(req.body?.endpoint || ''), user: req.user._id }); res.json({ ok: true }); }));
 notifications.post('/read-all', wrap(async (req, res) => { await Notification.updateMany({ user: req.user._id, read: false }, { read: true }); res.json({ ok: true }); }));
 notifications.post('/:id/read', wrap(async (req, res) => { await Notification.updateOne({ _id: req.params.id, user: req.user._id }, { read: true }); res.json({ ok: true }); }));
 
@@ -191,4 +202,62 @@ publicRoutes.get('/community-requests', wrap(async (_req, res) => {
   const items = await BuyerRequest.find({ status: { $in: ['open', 'offers_received'] } }).select('title description quantity budget minBudget brand condition status createdAt category').populate('category', 'name').sort('-createdAt').limit(12).lean();
   res.json({ items });
 }));
-publicRoutes.get('/settings', wrap(async (_req, res) => { const s = await getSettings(); res.json({ platformName: s.platformName, supportEmail: s.supportEmail, deliveryFee: s.deliveryFee, paymentMode: s.paymentMode }); }));
+publicRoutes.get('/settings', wrap(async (_req, res) => { const s = await getSettings(); res.json({ platformName: s.platformName, supportEmail: s.supportEmail, deliveryFee: s.deliveryFee, paymentMode: s.paymentMode, cardLive: s.paymentMode === 'live' && await stripeReady() }); }));
+
+// ---- Admin: platform-wide demand prediction ----
+// Weekly request counts for the last 12 weeks per top-level category (subcategories roll up into their parent),
+// a next-30-days forecast (same method as the seller insights; only with 8+ weeks of history), unmet demand
+// (requests that expired or were cancelled without any offer) and open requests vs live listings per category.
+function weekBuckets(dates, now) {
+  const weeks = Array(12).fill(0);
+  dates.forEach((d) => { const ago = Math.floor((now - new Date(d).getTime()) / WEEK); if (ago >= 0 && ago < 12) weeks[11 - ago] += 1; });
+  return weeks;
+}
+export async function platformDemand() {
+  const now = Date.now(); const since = new Date(now - 12 * WEEK);
+  const [cats, recent, first, orders, unmet, open, listings] = await Promise.all([
+    Category.find().select('name parent').lean(),
+    BuyerRequest.find({ createdAt: { $gte: since } }).select('category createdAt').limit(50000).lean(),
+    BuyerRequest.findOne().sort('createdAt').select('createdAt').lean(),
+    Order.find({ createdAt: { $gte: since }, status: { $ne: 'cancelled' } }).select('createdAt').limit(50000).lean(),
+    BuyerRequest.find({ status: { $in: ['expired', 'cancelled'] }, updatedAt: { $gte: new Date(now - 13 * WEEK) } }).select('category title matching.keywords').limit(5000).lean(),
+    BuyerRequest.aggregate([{ $match: { status: { $in: ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'] } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]),
+    Product.aggregate([{ $match: { status: 'active', approval: { $nin: ['pending', 'rejected'] }, stock: { $gt: 0 } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]),
+  ]);
+  // Unmet = no seller or supplier offer at all.
+  const unmetIds = unmet.map((r) => r._id);
+  const offered = new Set([...(await Offer.distinct('request', { request: { $in: unmetIds } })), ...(await SourcingOffer.distinct('request', { request: { $in: unmetIds } }))].map(String));
+  const unmetReqs = unmet.filter((r) => !offered.has(String(r._id)));
+
+  const top = new Map(cats.map((c) => [String(c._id), String(c.parent || c._id)]));
+  const name = new Map(cats.map((c) => [String(c._id), c.name]));
+  const roll = (id) => top.get(String(id)) || 'none';
+  const enough = first && now - new Date(first.createdAt).getTime() >= 8 * WEEK;
+  const group = (rows, key) => rows.reduce((m, r) => { const k = roll(r[key]); m[k] = (m[k] || 0) + (r.n ?? 1); return m; }, {});
+  const openBy = group(open, '_id'); const listBy = group(listings, '_id'); const unmetBy = group(unmetReqs, 'category');
+  const byCat = new Map();
+  recent.forEach((r) => { const k = roll(r.category); if (!byCat.has(k)) byCat.set(k, []); byCat.get(k).push(r.createdAt); });
+  const categories = [...new Set([...byCat.keys(), ...Object.keys(openBy)])].map((k) => {
+    const weeks = weekBuckets(byCat.get(k) || [], now);
+    const last4 = weeks.slice(-4).reduce((s, n) => s + n, 0); const prev4 = weeks.slice(-8, -4).reduce((s, n) => s + n, 0);
+    return {
+      category: k === 'none' ? 'No category' : name.get(k) || 'Removed category', weeks, last4,
+      change: prev4 ? Math.round(((last4 - prev4) / prev4) * 100) : null,
+      next30: enough ? forecastFromWeeks(weeks) : null,
+      open: openBy[k] || 0, listings: listBy[k] || 0, unmet: unmetBy[k] || 0,
+      gap: (openBy[k] || 0) > (listBy[k] || 0), // more open requests than in-stock listings: sellers are needed here
+    };
+  }).sort((a, b) => b.last4 - a.last4).slice(0, 15);
+  const reqWeeks = weekBuckets(recent.map((r) => r.createdAt), now);
+  const orderWeeks = weekBuckets(orders.map((o) => o.createdAt), now);
+  const kw = {};
+  unmetReqs.forEach((r) => (r.matching?.keywords?.length ? r.matching.keywords : words(r.title)).slice(0, 5).forEach((w) => { kw[w] = (kw[w] || 0) + 1; }));
+  return {
+    enoughHistory: !!enough,
+    totals: { requests: { weeks: reqWeeks, next30: enough ? forecastFromWeeks(reqWeeks) : null }, orders: { weeks: orderWeeks, next30: enough ? forecastFromWeeks(orderWeeks) : null } },
+    categories,
+    unmetKeywords: Object.entries(kw).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([word, n]) => ({ word, n })),
+    unmetTotal: unmetReqs.length,
+    method: 'Weekly counts over 12 weeks. Next 30 days = a range between the 4-week moving average and the 8-week linear trend, shown once there are 8+ weeks of history.',
+  };
+}

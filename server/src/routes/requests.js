@@ -9,6 +9,8 @@ import { ApiError, wrap, required, num, pick, paging, escapeRegex, notify, pushH
 import { requestKeywords, words } from '../utils/extract.js';
 import { sellerReliability, offerRelevance } from '../utils/reliability.js';
 import { categoryFilter } from '../utils/categories.js';
+import { embed, nearest, TEXT } from '../utils/vector.js';
+import { findAlternatives } from '../utils/recommend.js';
 
 const r = Router();
 r.use(protect);
@@ -96,7 +98,8 @@ export function matchRequest(reqDoc, products) {
   const hits = {}; let matched = 0;
   for (const p of products) {
     const name = words(`${p.name} ${p.brand || ''}`);
-    const hit = keys.find((k) => name.includes(k));
+    // A listing found by semantic search (AI service) counts as matching even without a shared word (e.g. 'joote' -> shoes).
+    const hit = keys.find((k) => name.includes(k)) || (p._score >= 0.45 ? 'similar meaning' : null);
     if (hit) { matched += 1; hits[hit] = (hits[hit] || 0) + 1; }
   }
   if (matched) {
@@ -116,9 +119,19 @@ async function notifyMatchingSellers(request) {
   if (request.category) or.push({ category: request.category });
   if (brand) or.push({ brand });
   if (keywords.length) or.push({ $text: { $search: keywords.join(' ') } });
-  if (!or.length) return;
+  // Semantic: store the request's vector and find listings with a similar meaning.
+  let semantic = [];
+  try {
+    const [vec] = (await embed([TEXT.request(request)])) || [];
+    if (vec?.length) {
+      await BuyerRequest.updateOne({ _id: request._id }, { $set: { embedding: vec } });
+      semantic = await nearest('product', vec, { filter: { status: 'active' }, limit: 60, minScore: 0.45 });
+    }
+  } catch (e) { console.error('semantic matching skipped', e.message); }
+  if (!or.length && !semantic.length) return;
   // $text cannot sit inside $or with other clauses without its own index use, so query in parts.
   const parts = await Promise.all(or.map((c) => Product.find({ ...c, status: 'active' }).select('seller name brand category stock').limit(500).lean()));
+  parts.push(semantic.map(({ seller, name, brand, category, stock, _id, _score }) => ({ _id, seller, name, brand, category, stock, _score })));
   const bySeller = {};
   for (const p of parts.flat()) (bySeller[String(p.seller)] ||= new Map()).set(String(p._id), p);
   const ids = Object.keys(bySeller);
@@ -176,6 +189,13 @@ r.get('/escalated/mine', allow('seller'), wrap(async (req, res) => {
 }));
 
 // ---- Detail ----
+// Buyer: products already listed that may fit this request (semantic when the AI service is on, else keywords).
+r.get('/:id/alternatives', allow('buyer'), wrap(async (req, res) => {
+  const doc = await BuyerRequest.findOne({ _id: req.params.id, buyer: req.user._id }).lean();
+  if (!doc) throw new ApiError(404, 'Request not found');
+  res.json(await findAlternatives({ text: `${doc.title} ${doc.brand || ''} ${doc.description || ''}`, category: doc.category, limit: 6 }));
+}));
+
 r.get('/:id', wrap(async (req, res) => {
   const reqDoc = await BuyerRequest.findById(req.params.id).populate('category', 'name').populate('buyer', 'name city').lean();
   if (!reqDoc) throw new ApiError(404, 'Request not found');

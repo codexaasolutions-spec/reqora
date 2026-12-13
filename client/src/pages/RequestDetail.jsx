@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import Reliability from '../components/Reliability.jsx';
+import PriceHint from '../components/PriceHint.jsx';
 import { ArrowLeft, Clock, MapPin, Trophy, Zap, AlertTriangle, Store, Check, MessageSquare, Bookmark, BookmarkCheck, Users, Sparkle } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img, label, budgetRange } from '../lib/api';
 import useFetch from '../lib/useFetch';
@@ -33,6 +34,7 @@ function OfferForm({ request, initial, products, sourcing, onDone, endpoint, met
         <Field label={isSourcing ? 'Unit cost (Rs)' : 'Unit price (Rs)'}><input className="input" type="number" min="0" step="any" required value={f.price} onChange={set('price')} /></Field>
         <Field label="Quantity"><input className="input" type="number" min="1" required value={f.quantity} onChange={set('quantity')} /></Field>
         <Field label={isSourcing ? 'Lead time (days)' : 'Delivery (days)'}><input className="input" type="number" min="0" required value={f.deliveryDays} onChange={set('deliveryDays')} /></Field>
+        <PriceHint name={`${request.title} ${request.brand || ''}`} category={request.category?._id || request.category} condition={request.condition} onUse={(v) => setF((x) => ({ ...x, price: v }))} />
       </div>
       <Field label={isSourcing ? 'Sourcing details and terms' : 'Offer description'}><textarea className="input" rows={3} value={f.description} onChange={set('description')} placeholder={isSourcing ? 'Origin, warranty, shipping route...' : 'Condition, warranty, what is included...'} /></Field>
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-pearl px-4 py-3">
@@ -76,6 +78,7 @@ export default function RequestDetail() {
   const autoSourcing = !!req?.escalation?.at && !req?.escalation?.seller;
   const sOffers = useFetch(`/requests/${id}/sourcing-offers`, {}, !!req && (isEscalator || role === 'supplier' || role === 'admin' || (isOwner && autoSourcing)));
   const startChat = useStartChat();
+  const alts = useFetch(`/requests/${id}/alternatives`, {}, !!req && isOwner && ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'].includes(req.status));
   const chat = async (kind, oid) => { try { await startChat(kind, oid); } catch (x) { toast(errMsg(x), 'error'); } };
   const [sort, setSort] = useState('recommended'); const [joinQty, setJoinQty] = useState(1);
   const products = useFetch('/products/mine', {}, role === 'seller');
@@ -286,6 +289,15 @@ export default function RequestDetail() {
                 {sourcingOpen && !mySourcing && <OfferForm isSourcing request={req} endpoint={`/requests/${id}/sourcing-offers`} onDone={refresh} />}
                 {sourcingOpen && !sOffers.data?.items.length && <button className="btn-ghost mt-3 text-rose-700" disabled={busy} onClick={async () => { await act(() => api.post(`/requests/${id}/decline`), 'Opportunity declined'); nav('/supplier/requests'); }}>Decline this request</button>}
                 {!sourcingOpen && !sOffers.data?.items.length && <p className="text-sm text-slate">This request is no longer open for sourcing offers.</p>}
+              </Section>)}
+            {alts.data?.items?.length > 0 && (
+              <Section title="Already listed: may fit your request" action={<span className="text-xs text-ink-faint">{alts.data.method === 'semantic' ? 'Matched by meaning' : 'Matched by keywords'}</span>}>
+                <p className="-mt-1 mb-4 text-sm text-slate">You can buy one of these now instead of waiting for offers.</p>
+                <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">{alts.data.items.map((p) => (
+                  <Link key={p._id} to={`/products/${p._id}`} className="group overflow-hidden rounded-xl border border-line bg-surface transition hover:border-line-strong">
+                    <div className="aspect-[4/3] overflow-hidden bg-surface-2">{p.image && <img src={img(p.image)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />}</div>
+                    <div className="p-3"><p className="truncate text-sm font-medium text-heading">{p.name}</p><p className="tnum mt-0.5 text-sm text-heading">{money(p.price)}</p><p className="truncate text-[11px] text-ink-faint">{p.seller?.businessName || p.seller?.name}</p></div>
+                  </Link>))}</div>
               </Section>)}
           </div>
 

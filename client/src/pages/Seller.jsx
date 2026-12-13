@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import PriceHint from '../components/PriceHint.jsx';
 import { Link } from 'react-router-dom';
 import { Plus, Search, LayoutGrid, Rows3, Pencil, Trash2, ImagePlus, ArrowUpRight, X } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img } from '../lib/api';
@@ -59,6 +60,7 @@ function ProductForm({ product, cats, onDone }) {
           <Field label="Category"><select className="input" required value={f.category} onChange={set('category')}><option value="">Select</option>{cats?.map((c) => <option key={c._id} value={c._id}>{c.path || c.name}</option>)}</select></Field>
           <Field label="Brand"><input className="input" value={f.brand} onChange={set('brand')} /></Field>
           <Field label="Price (Rs)"><input className="input" type="number" min="0" step="any" required value={f.price} onChange={set('price')} /></Field>
+          <PriceHint name={f.name} category={f.category} condition={f.condition} onUse={(v) => setF((x) => ({ ...x, price: v }))} />
           <Field label="Stock"><input className="input" type="number" min="0" step="1" required value={f.stock} onChange={set('stock')} /></Field>
           <Field label="Low stock alert at" hint="Flags the product in your studio"><input className="input" type="number" min="0" value={f.lowStockThreshold} onChange={set('lowStockThreshold')} /></Field>
           <Field label="SKU (optional)"><input className="input" value={f.sku} onChange={set('sku')} placeholder="e.g. HP-840-G5-16" /></Field>

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { runTransaction } from '../utils/tx.js';
 import { BuyerRequest, Offer, SourcingOffer, Order, Product } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, required, num, notify, pushHistory } from '../utils/helpers.js';
@@ -62,53 +63,59 @@ r.post('/:id/reject', allow('buyer'), wrap(async (req, res) => {
   res.json({ offer: claimed });
 }));
 
-// Accept = claim offer + claim request + reserve stock + create order. Each step is an atomic conditional
-// update; on any failure the earlier steps are rolled back. (Works on standalone MongoDB; see docs.)
+// Accept = claim offer + claim request + reserve stock + create order, as one ACID transaction on Atlas
+// (replica set). On a standalone MongoDB each step is an atomic conditional update and earlier steps are
+// rolled back by hand if a later one fails.
 r.post('/:id/accept', allow('buyer'), wrap(async (req, res) => {
   required(req.body, ['shippingAddress']);
   const { offer, request } = await loadForBuyer(req);
   if (!OPEN_STATES.includes(request.status)) throw new ApiError(409, 'This request is no longer open');
-
-  const claimedOffer = await Offer.findOneAndUpdate({ _id: offer._id, status: 'pending' }, { status: 'accepted' }, { new: true });
-  if (!claimedOffer) throw new ApiError(409, 'This offer is no longer pending');
   const prevStatus = request.status;
-  const claimedReq = await BuyerRequest.findOneAndUpdate({ _id: request._id, status: { $in: OPEN_STATES } }, { status: 'ordered', acceptedOffer: offer._id }, { new: true });
-  const rollback = async (reserved) => {
-    await Offer.updateOne({ _id: offer._id }, { status: 'pending' });
-    if (claimedReq) await BuyerRequest.updateOne({ _id: request._id }, { status: prevStatus, $unset: { acceptedOffer: 1 } });
-    if (reserved) await Product.updateOne({ _id: offer.product }, { $inc: { stock: offer.quantity } });
-  };
-  if (!claimedReq) { await rollback(false); throw new ApiError(409, 'This request was just updated. Refresh and try again.'); }
 
-  let reserved = false;
-  try {
-    if (offer.product) {
-      const p = await Product.findOneAndUpdate({ _id: offer.product, status: 'active', stock: { $gte: offer.quantity } }, { $inc: { stock: -offer.quantity } });
-      if (!p) { await rollback(false); throw new ApiError(409, 'The seller no longer has enough stock for this offer'); }
-      reserved = true;
+  const { order, others } = await runTransaction(async (session) => {
+    const opt = session ? { session } : {};
+    const claimedOffer = await Offer.findOneAndUpdate({ _id: offer._id, status: 'pending' }, { status: 'accepted' }, { new: true, ...opt });
+    if (!claimedOffer) throw new ApiError(409, 'This offer is no longer pending');
+    const claimedReq = await BuyerRequest.findOneAndUpdate({ _id: request._id, status: { $in: OPEN_STATES } }, { status: 'ordered', acceptedOffer: offer._id }, { new: true, ...opt });
+    const rollback = async (reserved) => {
+      if (session) return; // the transaction is aborted instead
+      await Offer.updateOne({ _id: offer._id }, { status: 'pending' });
+      if (claimedReq) await BuyerRequest.updateOne({ _id: request._id }, { status: prevStatus, $unset: { acceptedOffer: 1 } });
+      if (reserved) await Product.updateOne({ _id: offer.product }, { $inc: { stock: offer.quantity } });
+    };
+    if (!claimedReq) { await rollback(false); throw new ApiError(409, 'This request was just updated. Refresh and try again.'); }
+
+    let reserved = false;
+    try {
+      if (offer.product) {
+        const p = await Product.findOneAndUpdate({ _id: offer.product, status: 'active', stock: { $gte: offer.quantity } }, { $inc: { stock: -offer.quantity } }, opt);
+        if (!p) { await rollback(false); throw new ApiError(409, 'The seller no longer has enough stock for this offer'); }
+        reserved = true;
+      }
+      const orderNumber = newOrderNumber();
+      const [created] = await Order.create([{
+        orderNumber, kind: 'offer', subtotal: offer.price * offer.quantity, buyer: request.buyer, seller: offer.seller, request: request._id, offer: offer._id,
+        item: { title: request.title, description: offer.description, quantity: offer.quantity, unitPrice: offer.price },
+        total: offer.price * offer.quantity, shippingAddress: req.body.shippingAddress,
+        statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order created from accepted offer' }],
+      }], opt);
+      const fresh = await BuyerRequest.findById(request._id).session(session || null);
+      fresh.order = created._id;
+      pushHistory(fresh, 'ordered', req.user._id, `Accepted offer; order ${orderNumber} created`);
+      await fresh.save(opt);
+      const rest = await Offer.find({ request: request._id, status: 'pending' }, null, opt);
+      await Offer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' }, opt);
+      await SourcingOffer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' }, opt);
+      return { order: created, others: rest };
+    } catch (e) {
+      if (!(e instanceof ApiError)) await rollback(reserved);
+      throw e;
     }
-    const orderNumber = newOrderNumber();
-    const order = await Order.create({
-      orderNumber, kind: 'offer', subtotal: offer.price * offer.quantity, buyer: request.buyer, seller: offer.seller, request: request._id, offer: offer._id,
-      item: { title: request.title, description: offer.description, quantity: offer.quantity, unitPrice: offer.price },
-      total: offer.price * offer.quantity, shippingAddress: req.body.shippingAddress,
-      statusHistory: [{ status: 'pending', by: req.user._id, note: 'Order created from accepted offer' }],
-    });
-    const fresh = await BuyerRequest.findById(request._id);
-    fresh.order = order._id;
-    pushHistory(fresh, 'ordered', req.user._id, `Accepted offer; order ${orderNumber} created`);
-    await fresh.save();
-    const others = await Offer.find({ request: request._id, status: 'pending' });
-    await Offer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' });
-    await SourcingOffer.updateMany({ request: request._id, status: 'pending' }, { status: 'rejected' });
-    await notify(offer.seller, 'offer_accepted', `Your offer on "${request.title}" was accepted. Order ${orderNumber}`, `/seller/orders/${order._id}`);
-    await Promise.all(others.map((o) => notify(o.seller, 'offer_rejected', `Another offer was chosen for "${request.title}"`, '/seller/offers')));
-    res.status(201).json({ order });
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    await rollback(reserved);
-    throw e;
-  }
+  });
+  // Notifications only after the transaction has committed.
+  await notify(offer.seller, 'offer_accepted', `Your offer on "${request.title}" was accepted. Order ${order.orderNumber}`, `/seller/orders/${order._id}`);
+  await Promise.all(others.map((o) => notify(o.seller, 'offer_rejected', `Another offer was chosen for "${request.title}"`, '/seller/offers')));
+  res.status(201).json({ order });
 }));
 
 // ---- Sourcing offers: supplier + escalating seller actions ----

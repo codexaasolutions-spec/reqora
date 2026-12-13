@@ -41,7 +41,7 @@ r.get('/me', protect, (req, res) => res.json({ user: safe(req.user) }));
 r.patch('/me', protect, wrap(async (req, res) => {
   Object.assign(req.user, pick(req.body, ['name', 'phone', 'businessName', 'businessDescription', 'address', 'city']));
   if (req.body.notifyPrefs && typeof req.body.notifyPrefs === 'object') {
-    for (const k of ['requests', 'offers', 'orders', 'messages', 'email']) if (typeof req.body.notifyPrefs[k] === 'boolean') req.user.set(`notifyPrefs.${k}`, req.body.notifyPrefs[k]);
+    for (const k of ['requests', 'offers', 'orders', 'messages', 'email', 'push', 'sms']) if (typeof req.body.notifyPrefs[k] === 'boolean') req.user.set(`notifyPrefs.${k}`, req.body.notifyPrefs[k]);
   }
   await req.user.save();
   res.json({ user: safe(req.user) });

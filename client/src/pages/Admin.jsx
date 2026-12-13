@@ -249,6 +249,124 @@ function AISettings() {
   );
 }
 
+const Result = ({ r }) => (r ? <p role="status" className={`mt-4 rounded-lg px-3 py-2 text-sm ${r.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{r.ok ? '✓ ' : '✕ '}{r.message}</p> : null);
+// Shared load/save/test plumbing for the settings sections below.
+function useSettingsForm(path, key) {
+  const toast = useToast();
+  const d = useFetch(path);
+  const [f, setF] = useState(null); const [secret, setSecret] = useState({}); const [busy, setBusy] = useState(''); const [result, setResult] = useState(null);
+  useEffect(() => { if (d.data) { setF(d.data[key]); setSecret({}); } }, [d.data]);
+  const run = async (name, fn, okMsg) => {
+    setBusy(name); setResult(null);
+    try { const { data } = await fn(); if (okMsg) { toast(okMsg); d.reload(); } if (data && 'ok' in data) setResult(data); return data; } catch (e) { if (okMsg) toast(errMsg(e), 'error'); else setResult({ ok: false, message: errMsg(e) }); } finally { setBusy(''); }
+  };
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  return { d, f, setF, secret, setSecret, busy, result, run, set };
+}
+
+function PaymentSettings() {
+  const { f, secret, setSecret, busy, result, run, set } = useSettingsForm('/admin/payments', 'payments');
+  if (!f) return null;
+  const body = (extra = {}) => ({ currency: f.currency, secretKey: secret.key || '', webhookSecret: secret.webhook || '', ...extra });
+  const hook = `${window.location.origin}/api/payments/stripe/webhook`;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); run('save', () => api.put('/admin/payments', body()), 'Payment settings saved'); }} className="mt-8 max-w-3xl">
+      <Section title="Card payments (Stripe)">
+        <p className="-mt-1 mb-4 text-sm text-slate">Used when Online payments is set to Live. Buyers pay on Stripe's secure page, so card numbers never reach REQORA. A secret key starting with sk_test_ lets you try it with Stripe test cards. Keys are stored encrypted and never shown again.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Secret key" hint={f.hasSecret ? `Saved key ${f.secretHint}. Leave blank to keep it.` : f.secretUnreadable ? 'The saved key can no longer be read. Enter it again.' : 'From Stripe Dashboard → Developers → API keys.'}><input className="input" type="password" autoComplete="new-password" spellCheck={false} value={secret.key || ''} onChange={(e) => setSecret({ ...secret, key: e.target.value })} placeholder={f.hasSecret ? f.secretHint : 'sk_live_... or sk_test_...'} /></Field>
+          <Field label="Currency" hint="3-letter code, e.g. pkr"><input className="input" value={f.currency} onChange={set('currency')} /></Field>
+          <Field label="Webhook signing secret (recommended)" hint={f.hasWebhookSecret ? 'Saved. Leave blank to keep it.' : 'Records the payment even if the buyer closes the tab.'}><input className="input" type="password" autoComplete="new-password" value={secret.webhook || ''} onChange={(e) => setSecret({ ...secret, webhook: e.target.value })} placeholder="whsec_..." /></Field>
+          <Field label="Webhook URL to add in Stripe" hint="Event: checkout.session.completed"><input className="input" readOnly value={hook} onFocus={(e) => e.target.select()} /></Field>
+        </div>
+        <Result r={result} />
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          {f.hasSecret && <button type="button" className="btn-ghost text-rose-700" disabled={!!busy} onClick={() => { if (window.confirm('Remove the saved Stripe keys? Card payments stop working.')) run('save', () => api.put('/admin/payments', body({ clearSecret: true })), 'Stripe keys removed'); }}>Remove keys</button>}
+          <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => run('test', () => api.post('/admin/payments/test', body()))}>{busy === 'test' ? 'Checking…' : 'Test key'}</button>
+          <button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save payment settings'}</button>
+        </div>
+      </Section>
+    </form>
+  );
+}
+
+function VectorSettings() {
+  const { d, f, secret, setSecret, busy, result, run, set } = useSettingsForm('/admin/vector', 'vector');
+  if (!f) return null;
+  const body = (extra = {}) => ({ ...f, token: secret.token || '', ...extra });
+  const c = d.data.counts; const ri = d.data.reindex;
+  const indexJson = `{ "fields": [ { "type": "vector", "path": "embedding", "numDimensions": ${f.dimensions || 384}, "similarity": "cosine" } ] }`;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); run('save', () => api.put('/admin/vector', body()), 'Semantic search settings saved'); }} className="mt-8 max-w-3xl">
+      <Section title="Semantic search (Python AI service + Atlas Vector Search)">
+        <p className="-mt-1 mb-4 text-sm text-slate">The AI service (folder ai-service: FastAPI + Sentence Transformers) turns products, requests and help articles into vectors. Search, alternatives, recommendations, price suggestions, seller matching and the assistant then understand meaning, not just words. When it is off, everything falls back to keyword search.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="AI service URL" hint="e.g. https://reqora-ai.up.railway.app"><input className="input" value={f.url} onChange={set('url')} placeholder="https://..." /></Field>
+          <Field label="Token" hint={f.hasToken ? 'Saved. Leave blank to keep it.' : 'The AI_SERVICE_TOKEN you set on the service (optional).'}><input className="input" type="password" autoComplete="new-password" value={secret.token || ''} onChange={(e) => setSecret({ token: e.target.value })} /></Field>
+          <Field label="Atlas vector index name"><input className="input" value={f.index} onChange={set('index')} /></Field>
+        </div>
+        <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={set('enabled')} /> Semantic search on</label>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">{[['products', 'Products'], ['requests', 'Requests'], ['help', 'Help articles']].map(([k, l]) => <div key={k} className="rounded-lg bg-surface-2 px-3 py-2 text-sm"><p className="text-xs text-ink-faint">{l} with vectors</p><p className="tnum font-semibold text-heading">{c[k].indexed} / {c[k].total}</p></div>)}</div>
+        {ri.running ? <p className="mt-3 text-sm text-slate">Indexing… {ri.done} done{ri.failed ? `, ${ri.failed} failed` : ''}. Refresh to update.</p> : ri.finishedAt && <p className="mt-3 text-xs text-ink-faint">Last indexing: {ri.done} done{ri.failed ? `, ${ri.failed} failed (${ri.error})` : ''}.</p>}
+        <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium text-heading">Atlas setup (one time)</summary>
+          <p className="mt-2 text-slate">In MongoDB Atlas: Atlas Search → Create index → Atlas Vector Search (JSON editor). Create an index named <b>{f.index}</b> on each collection <b>products</b>, <b>buyerrequests</b> and <b>helparticles</b> with:</p>
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-surface-2 p-3 text-xs">{indexJson}</pre>
+          <p className="mt-2 text-xs text-ink-faint">Until the indexes exist, REQORA compares the vectors itself (fine for a few thousand items).</p></details>
+        <Result r={result} />
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn-secondary" disabled={!!busy || !f.url} onClick={() => run('test', () => api.post('/admin/vector/test', body(), { timeout: 40000 }))}>{busy === 'test' ? 'Testing…' : 'Test connection'}</button>
+          <button type="button" className="btn-secondary" disabled={!!busy || !d.data.vector.enabled || ri.running} onClick={() => run('index', () => api.post('/admin/vector/reindex', {}), 'Indexing started')}>Index everything</button>
+          <button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save'}</button>
+        </div>
+      </Section>
+    </form>
+  );
+}
+
+function PushSettings() {
+  const { f, busy, run, set } = useSettingsForm('/admin/push', 'push');
+  if (!f) return null;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); run('save', () => api.put('/admin/push', { enabled: f.enabled, subject: f.subject }), 'Push settings saved'); }} className="mt-8 max-w-3xl">
+      <Section title="Browser push notifications">
+        <p className="-mt-1 mb-4 text-sm text-slate">Lets users get notifications on their phone or computer even when REQORA is closed. No outside account is needed: the security keys are created automatically. Each user turns it on for their device in Settings.</p>
+        <Field label="Contact for push services (optional)" hint="mailto:you@example.com or your site address"><input className="input max-w-md" value={f.subject} onChange={set('subject')} placeholder="mailto:support@example.com" /></Field>
+        <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={set('enabled')} /> Push notifications on</label>
+        <div className="mt-5 flex justify-end"><button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save push settings'}</button></div>
+      </Section>
+    </form>
+  );
+}
+
+function SmsSettings() {
+  const { f, secret, setSecret, busy, result, run, set } = useSettingsForm('/admin/sms', 'sms');
+  if (!f) return null;
+  const body = () => ({ ...f, token: secret.token || '', phone: secret.phone || '' });
+  const twilio = f.provider !== 'webhook';
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); run('save', () => api.put('/admin/sms', body()), 'SMS settings saved'); }} className="mt-8 max-w-3xl">
+      <Section title="SMS notifications">
+        <p className="-mt-1 mb-4 text-sm text-slate">Sends an SMS for new orders, accepted offers, order updates and payments to users who opt in and have a phone number. Use Twilio, or any SMS gateway that accepts a web request (REQORA sends JSON with "to" and "message").</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Provider"><select className="input" value={f.provider} onChange={set('provider')}><option value="twilio">Twilio</option><option value="webhook">Other gateway (web request)</option></select></Field>
+          {twilio ? <>
+            <Field label="Account SID"><input className="input" value={f.accountSid} onChange={set('accountSid')} placeholder="AC..." /></Field>
+            <Field label="Sender number" hint="Your Twilio number, e.g. +1..."><input className="input" value={f.from} onChange={set('from')} /></Field>
+          </> : <Field label="Gateway URL"><input className="input" value={f.url} onChange={set('url')} placeholder="https://sms.example.com/send" /></Field>}
+          <Field label={twilio ? 'Auth token' : 'Bearer token (optional)'} hint={f.hasToken ? 'Saved. Leave blank to keep it.' : ''}><input className="input" type="password" autoComplete="new-password" value={secret.token || ''} onChange={(e) => setSecret({ ...secret, token: e.target.value })} /></Field>
+          <Field label="Send test to" hint="Your number: 03xx xxxxxxx"><input className="input" value={secret.phone || ''} onChange={(e) => setSecret({ ...secret, phone: e.target.value })} /></Field>
+        </div>
+        <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={set('enabled')} /> SMS notifications on</label>
+        <Result r={result} />
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => run('test', () => api.post('/admin/sms/test', body(), { timeout: 30000 }))}>{busy === 'test' ? 'Sending…' : 'Send test SMS'}</button>
+          <button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save SMS settings'}</button>
+        </div>
+      </Section>
+    </form>
+  );
+}
+
 function EmailSettings() {
   const toast = useToast();
   const d = useFetch('/admin/email');
@@ -350,7 +468,7 @@ export function AdminSettings() {
             </div>
           </Section>
           <Section title="Online payments">
-            <Field label="JazzCash, Easypaisa and card" hint="Test mode lets buyers complete the online payment flow without real money. Going live needs merchant accounts and gateway keys."><select className="input max-w-sm" value={f.paymentMode} onChange={(e) => setF({ ...f, paymentMode: e.target.value })}><option value="test">Test mode (no real money)</option><option value="off">Off (cash on delivery only)</option></select></Field>
+            <Field label="JazzCash, Easypaisa and card" hint="Test mode lets buyers try the online payment flow without real money. Live mode takes real card payments through Stripe (set the keys under Card payments below). JazzCash and Easypaisa need their own merchant accounts and are off in live mode."><select className="input max-w-sm" value={f.paymentMode} onChange={(e) => setF({ ...f, paymentMode: e.target.value })}><option value="test">Test mode (no real money)</option><option value="live">Live: card payments through Stripe</option><option value="off">Off (cash on delivery only)</option></select></Field>
           </Section>
           <Section title="Requests & escalation">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -377,6 +495,10 @@ export function AdminSettings() {
         {ask && <Confirm title="Save platform settings?" message="Changes apply to the whole marketplace immediately: commission, delivery fees, request expiry and escalation timing." confirmLabel="Save" onClose={() => setAsk(false)} onConfirm={() => save()} />}
       <AISettings />
       <EmailSettings />
+      <PaymentSettings />
+      <VectorSettings />
+      <PushSettings />
+      <SmsSettings />
       </State>
     </>
   );

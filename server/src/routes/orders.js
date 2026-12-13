@@ -3,6 +3,9 @@ import { Order, BuyerRequest, Offer, Product, SourcingOffer, Dispute, Report } f
 import { protect, allow } from '../middleware/auth.js';
 import { ApiError, wrap, paging, notify, pushHistory, required, num } from '../utils/helpers.js';
 import { getSettings } from '../utils/settings.js';
+import { runTransaction } from '../utils/tx.js';
+import { stripeReady, createCheckout, retrieveCheckout, PAYABLE_ONLINE, verifyStripeSignature, webhookSecret } from '../utils/payments.js';
+import { env } from '../config/env.js';
 
 const r = Router();
 r.use(protect);
@@ -41,7 +44,8 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
   if (!lines.length) throw new ApiError(400, 'Your cart is empty');
   const method = req.body.paymentMethod || 'cod';
   const settings = await getSettings();
-  if (method !== 'cod' && !(ONLINE.includes(method) && settings.paymentMode === 'test')) throw new ApiError(400, 'This payment method is not available right now');
+  const live = settings.paymentMode === 'live';
+  if (method !== 'cod' && !PAYABLE_ONLINE(settings.paymentMode, live && await stripeReady()).includes(method)) throw new ApiError(400, 'This payment method is not available right now');
   const online = method !== 'cod';
 
   // merged: total quantity per product (stock is shared by all variants); parsed keeps each cart line.
@@ -75,69 +79,131 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
     }).join(' · ') || undefined;
   }
 
-  const reserved = [];
-  const release = () => Promise.all(reserved.map(([id, q]) => Product.updateOne({ _id: id }, { $inc: { stock: q } })));
-  try {
-    for (const p of products) {
-      const q = merged.get(String(p._id));
-      const ok = await Product.findOneAndUpdate({ _id: p._id, stock: { $gte: q } }, { $inc: { stock: -q } });
-      if (!ok) throw new ApiError(409, `${p.name} just sold out. Update your cart and try again.`);
-      reserved.push([p._id, q]);
+  // Stock reservation and order creation are one ACID transaction on Atlas (replica set). On a standalone
+  // MongoDB the same steps run without a session and reserved stock is put back if anything fails.
+  const orders = await runTransaction(async (session) => {
+    const opt = session ? { session } : {};
+    const reserved = [];
+    const release = () => (session ? null : Promise.all(reserved.map(([id, q]) => Product.updateOne({ _id: id }, { $inc: { stock: q } }))));
+    try {
+      for (const p of products) {
+        const q = merged.get(String(p._id));
+        const ok = await Product.findOneAndUpdate({ _id: p._id, stock: { $gte: q } }, { $inc: { stock: -q } }, opt);
+        if (!ok) throw new ApiError(409, `${p.name} just sold out. Update your cart and try again.`);
+        reserved.push([p._id, q]);
+      }
+      const bySeller = new Map();
+      for (const l of parsed) {
+        const p = byId.get(l.product); const k = sid(p.seller);
+        if (!bySeller.has(k)) bySeller.set(k, []);
+        const lines2 = bySeller.get(k);
+        const same = lines2.find((x) => String(x.product) === l.product && x.variant === l.label);
+        if (same) same.quantity += l.quantity;
+        else lines2.push({ product: p._id, title: p.name, image: p.image, variant: l.label, quantity: l.quantity, unitPrice: p.price });
+      }
+      const created = [];
+      for (const [seller, items] of bySeller) {
+        const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
+        const fee = Number(settings.deliveryFee) || 0;
+        const title = items.length === 1 ? items[0].title : `${items[0].title} + ${items.length - 1} more`;
+        const days = byId.get(String(items[0].product)).seller?.store?.deliveryDays;
+        const [o] = await Order.create([{
+          orderNumber: orderNumber(), kind: 'product', buyer: req.user._id, seller,
+          item: { title, quantity: items.reduce((s, i) => s + i.quantity, 0), unitPrice: items.length === 1 ? items[0].unitPrice : undefined },
+          items, subtotal, deliveryFee: fee, total: subtotal + fee, paymentMethod: method, shippingAddress: req.body.shippingAddress,
+          deliveryCity: city || undefined,
+          ...(Number.isInteger(days) && { estimatedDelivery: new Date(Date.now() + days * 86400000) }),
+          ...(online && { payment: { status: 'pending', test: !live } }),
+          statusHistory: [{ status: 'pending', by: req.user._id, note: online ? `Order placed from cart, awaiting ${METHOD_NAME[method]} payment` : 'Order placed from cart (cash on delivery)' }],
+        }], opt);
+        created.push(o);
+      }
+      return created;
+    } catch (e) {
+      await release();
+      throw e;
     }
-    const bySeller = new Map();
-    for (const l of parsed) {
-      const p = byId.get(l.product); const k = sid(p.seller);
-      if (!bySeller.has(k)) bySeller.set(k, []);
-      const lines2 = bySeller.get(k);
-      const same = lines2.find((x) => String(x.product) === l.product && x.variant === l.label);
-      if (same) same.quantity += l.quantity;
-      else lines2.push({ product: p._id, title: p.name, image: p.image, variant: l.label, quantity: l.quantity, unitPrice: p.price });
-    }
-    const orders = [];
-    for (const [seller, items] of bySeller) {
-      const subtotal = items.reduce((s, i) => s + i.unitPrice * i.quantity, 0);
-      const fee = Number(settings.deliveryFee) || 0;
-      const title = items.length === 1 ? items[0].title : `${items[0].title} + ${items.length - 1} more`;
-      orders.push(await Order.create({
-        orderNumber: orderNumber(), kind: 'product', buyer: req.user._id, seller,
-        item: { title, quantity: items.reduce((s, i) => s + i.quantity, 0), unitPrice: items.length === 1 ? items[0].unitPrice : undefined },
-        items, subtotal, deliveryFee: fee, total: subtotal + fee, paymentMethod: method, shippingAddress: req.body.shippingAddress,
-        deliveryCity: city || undefined,
-        ...(Number.isInteger(byId.get(String(items[0].product)).seller?.store?.deliveryDays) && { estimatedDelivery: new Date(Date.now() + byId.get(String(items[0].product)).seller.store.deliveryDays * 86400000) }),
-        ...(online && { payment: { status: 'pending', test: true } }),
-        statusHistory: [{ status: 'pending', by: req.user._id, note: online ? `Order placed from cart, awaiting ${METHOD_NAME[method]} payment` : 'Order placed from cart (cash on delivery)' }],
-      }));
-    }
-    await Promise.all(orders.map((o) => notify(o.seller, 'new_order', `New order ${o.orderNumber}: ${o.item.title}`, `/seller/orders/${o._id}`)));
-    res.status(201).json({ orders });
-  } catch (e) {
-    await release();
-    throw e;
-  }
+  });
+  await Promise.all(orders.map((o) => notify(o.seller, 'new_order', `New order ${o.orderNumber}: ${o.item.title}`, `/seller/orders/${o._id}`)));
+  res.status(201).json({ orders });
 }));
 
+// Marks orders paid once (a repeated confirmation or webhook does nothing the second time).
+async function markPaid(orders, ref, { test, by }) {
+  for (const o of orders) {
+    if (o.payment?.status === 'paid') continue;
+    o.payment = { status: 'paid', ref, at: new Date(), test };
+    o.paymentStatus = 'paid';
+    o.statusHistory.push({ status: o.status, by, note: `Paid with ${METHOD_NAME[o.paymentMethod]} (${test ? 'test mode, ' : ''}ref ${ref})`, at: new Date() });
+    await o.save();
+    await notify(o.seller, 'payment_update', `Order ${o.orderNumber} was paid with ${METHOD_NAME[o.paymentMethod]}${test ? ' (test mode)' : ''}`, `/seller/orders/${o._id}`);
+  }
+}
+const unpaidOnline = (ids, buyer) => Order.find({ _id: { $in: ids }, buyer, paymentMethod: { $in: ONLINE }, 'payment.status': { $in: ['pending', 'failed'] }, status: { $ne: 'cancelled' } });
+
 // Online payment in test mode: the buyer confirms a simulated success or failure. No money moves and no
-// card or wallet details are collected. Replace this with the gateway's callback when a live account exists.
+// card or wallet details are collected.
 r.post('/pay', allow('buyer'), wrap(async (req, res) => {
   const ids = Array.isArray(req.body.orders) ? req.body.orders : [];
   if (!ids.length) throw new ApiError(400, 'No orders to pay');
   const { paymentMode } = await getSettings();
-  if (paymentMode !== 'test') throw new ApiError(409, 'Online payments are switched off. Pay cash on delivery instead.');
+  if (paymentMode !== 'test') throw new ApiError(409, 'Test payments are switched off.');
   const outcome = req.body.outcome === 'failed' ? 'failed' : 'paid';
-  const orders = await Order.find({ _id: { $in: ids }, buyer: req.user._id, paymentMethod: { $in: ONLINE }, 'payment.status': { $in: ['pending', 'failed'] }, status: { $ne: 'cancelled' } });
+  const orders = await unpaidOnline(ids, req.user._id);
   if (orders.length !== ids.length) throw new ApiError(409, 'Some of these orders are already paid, cancelled or not paid online');
   const ref = `TEST-${Date.now().toString(36).toUpperCase()}`;
-  for (const o of orders) {
-    o.payment = { status: outcome, ref: outcome === 'paid' ? ref : undefined, at: new Date(), test: true };
-    if (outcome === 'paid') {
-      o.paymentStatus = 'paid';
-      o.statusHistory.push({ status: o.status, by: req.user._id, note: `Paid with ${METHOD_NAME[o.paymentMethod]} (test mode, ref ${ref})`, at: new Date() });
-    }
-    await o.save();
-    if (outcome === 'paid') await notify(o.seller, 'payment_update', `Order ${o.orderNumber} was paid with ${METHOD_NAME[o.paymentMethod]} (test mode)`, `/seller/orders/${o._id}`);
-  }
+  if (outcome === 'paid') await markPaid(orders, ref, { test: true, by: req.user._id });
+  else for (const o of orders) { o.payment = { status: 'failed', at: new Date(), test: true }; await o.save(); }
   res.json({ outcome, ref: outcome === 'paid' ? ref : null, orders });
 }));
+
+// Live card payment: create a Stripe Checkout page for these orders and send the buyer there.
+const baseUrl = (req) => {
+  const origin = req.get('origin');
+  return origin && env.clientOrigin.split(',').map((x) => x.trim()).includes(origin) ? origin : `${req.protocol}://${req.get('host')}`;
+};
+r.post('/pay/stripe', allow('buyer'), wrap(async (req, res) => {
+  const ids = Array.isArray(req.body.orders) ? req.body.orders.map(String) : [];
+  if (!ids.length) throw new ApiError(400, 'No orders to pay');
+  const { paymentMode } = await getSettings();
+  if (paymentMode !== 'live' || !(await stripeReady())) throw new ApiError(409, 'Card payments are not available right now');
+  const orders = await unpaidOnline(ids, req.user._id);
+  if (orders.length !== ids.length) throw new ApiError(409, 'Some of these orders are already paid, cancelled or not paid online');
+  try {
+    const session = await createCheckout({ orders, email: req.user.email, baseUrl: baseUrl(req) });
+    res.json({ url: session.url });
+  } catch (e) { throw new ApiError(502, `Could not start the card payment: ${String(e.message).slice(0, 160)}`); }
+}));
+// After Stripe sends the buyer back: check the session with Stripe (never trust the browser) and record payment.
+r.post('/pay/stripe/confirm', allow('buyer'), wrap(async (req, res) => {
+  required(req.body, ['sessionId']);
+  let session;
+  try { session = await retrieveCheckout(String(req.body.sessionId)); } catch (e) { throw new ApiError(502, `Could not check the payment: ${String(e.message).slice(0, 160)}`); }
+  const ids = String(session.metadata?.orders || '').split(',').filter(Boolean);
+  const all = await Order.find({ _id: { $in: ids }, buyer: req.user._id });
+  if (!ids.length || all.length !== ids.length) throw new ApiError(404, 'These orders were not found');
+  if (session.payment_status !== 'paid') return res.json({ outcome: 'failed', orders: all });
+  await markPaid(all.filter((o) => o.paymentMethod === 'card'), session.payment_intent || session.id, { test: false, by: req.user._id });
+  res.json({ outcome: 'paid', ref: session.payment_intent || session.id, orders: await Order.find({ _id: { $in: ids } }) });
+}));
+
+// Stripe webhook (Admin sets the signing secret): records payment even if the buyer closes the tab.
+// Mounted in app.js with a raw body, before the JSON parser.
+export async function stripeWebhook(req, res) {
+  try {
+    const secret = await webhookSecret();
+    const raw = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
+    if (!secret || !verifyStripeSignature(raw, req.get('stripe-signature'), secret)) return res.status(400).json({ message: 'Invalid signature' });
+    const event = JSON.parse(raw);
+    const s = event.data?.object;
+    if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(event.type) && s?.payment_status === 'paid') {
+      const ids = String(s.metadata?.orders || '').split(',').filter(Boolean);
+      const orders = await Order.find({ _id: { $in: ids }, paymentMethod: 'card' });
+      await markPaid(orders, s.payment_intent || s.id, { test: false, by: orders[0]?.buyer });
+    }
+    res.json({ received: true });
+  } catch (e) { console.error('stripe webhook', e.message); res.status(500).json({ message: 'Webhook failed' }); }
+}
 
 async function loadOrder(req) {
   const o = await Order.findById(req.params.id).populate('buyer', 'name email phone').populate('seller', 'businessName name email phone city role');

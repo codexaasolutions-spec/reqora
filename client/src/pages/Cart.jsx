@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Minus, Plus, Trash2, ShoppingBag, ArrowRight, MapPin, Wallet, CheckCircle2, Store, Lock, XCircle, FlaskConical, Smartphone, CreditCard, Banknote } from 'lucide-react';
 import api, { errMsg, money, img } from '../lib/api';
@@ -28,7 +28,7 @@ function useTotals(items) {
   const groups = groupBySeller(items);
   const subtotal = items.reduce((t, i) => t + i.price * i.quantity, 0);
   const delivery = fee * groups.length;
-  return { groups, subtotal, delivery, fee, total: subtotal + delivery, paymentMode: s.data?.paymentMode };
+  return { groups, subtotal, delivery, fee, total: subtotal + delivery, paymentMode: s.data?.paymentMode, cardLive: !!s.data?.cardLive };
 }
 
 const Summary = ({ t, children }) => { const tr = useT(); return (
@@ -131,14 +131,14 @@ export function Checkout() {
           <section className="panel p-6">
             <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">2</span><Wallet size={15} /> Payment method</h2>
             <div className="grid gap-2 sm:grid-cols-2">{METHODS.map(([v, l, Icon]) => {
-              const on = v === 'cod' || t.paymentMode === 'test';
+              const on = v === 'cod' || t.paymentMode === 'test' || (v === 'card' && t.cardLive);
               return (
                 <label key={v} className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${!on ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${method === v ? 'border-cobalt bg-cobalt-50/50' : 'border-line'}`}>
                   <span className="flex items-center gap-2.5"><input type="radio" name="pay" value={v} disabled={!on} checked={method === v} onChange={() => setMethod(v)} /><Icon size={16} className="text-ink-faint" />{l}</span>
-                  {!on ? <span className="text-[11px] text-ink-faint">Not available</span> : v !== 'cod' && <span className="rounded bg-brass-light px-1.5 py-0.5 text-[10.5px] font-medium text-brass-dark">Test mode</span>}
+                  {!on ? <span className="text-[11px] text-ink-faint">Not available</span> : v !== 'cod' && (t.paymentMode === 'test' ? <span className="rounded bg-brass-light px-1.5 py-0.5 text-[10.5px] font-medium text-brass-dark">Test mode</span> : <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700">Secure</span>)}
                 </label>);
             })}</div>
-            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Lock size={12} /> {method === 'cod' ? 'Pay in cash when your parcel arrives.' : 'Online payments run in test mode: no real money is charged and no card or wallet details are collected.'}</p>
+            <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Lock size={12} /> {method === 'cod' ? 'Pay in cash when your parcel arrives.' : t.paymentMode === 'live' ? 'You pay on Stripe\'s secure card page. REQORA never sees your card number.' : 'Online payments run in test mode: no real money is charged and no card or wallet details are collected.'}</p>
           </section>
           <section className="panel p-6">
             <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">3</span><ShoppingBag size={15} /> Review items</h2>
@@ -165,6 +165,19 @@ export function Pay() {
   const ids = (sp.get('orders') || '').split(',').filter(Boolean);
   const d = useFetch('/orders', { limit: 50 }, !!user && user.role === 'buyer');
   const [busy, setBusy] = useState(false); const [result, setResult] = useState(null);
+  const st = useFetch('/public/settings'); const live = st.data?.paymentMode === 'live';
+  // Back from Stripe: confirm with the server (it checks the payment with Stripe) once.
+  const sessionId = sp.get('session_id'); const confirmed = useRef(false);
+  useEffect(() => {
+    if (!sessionId || !user || confirmed.current) return;
+    confirmed.current = true; setBusy(true);
+    api.post('/orders/pay/stripe/confirm', { sessionId }).then(({ data }) => { setResult(data); if (data.outcome !== 'paid') toast('The card payment did not go through. You can try again.', 'error'); })
+      .catch((x) => toast(errMsg(x), 'error')).finally(() => setBusy(false));
+  }, [sessionId, user]);
+  const payCard = async () => {
+    setBusy(true);
+    try { const { data } = await api.post('/orders/pay/stripe', { orders: ids }); window.location.href = data.url; } catch (x) { toast(errMsg(x), 'error'); setBusy(false); }
+  };
   if (!user) return <Wrap title="Payment"><Empty title="Sign in to pay" action={<Link to="/login" state={{ from: loc.pathname + loc.search }} className="btn-primary">Sign in</Link>} /></Wrap>;
   const orders = (result?.orders || d.data?.items || []).filter((o) => ids.includes(o._id));
   const total = orders.reduce((s, o) => s + o.total, 0);
@@ -183,7 +196,7 @@ export function Pay() {
             <CheckCircle2 size={36} className="text-emerald-600" />
             <p className="mt-4 text-lg font-semibold text-heading">Payment received</p>
             <p className="mt-1 text-sm text-slate">{money(total)} paid with {METHOD_NAME[method]}{result?.ref ? ` · ref ${result.ref}` : ''}. The {orders.length === 1 ? 'seller has' : 'sellers have'} been notified.</p>
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded bg-brass-light px-2 py-1 text-xs text-brass-dark"><FlaskConical size={12} /> Test mode: no real money was charged.</p>
+            {orders.some((o) => o.payment?.test) && <p className="mt-2 inline-flex items-center gap-1.5 rounded bg-brass-light px-2 py-1 text-xs text-brass-dark"><FlaskConical size={12} /> Test mode: no real money was charged.</p>}
             <ul className="mt-6 divide-y divide-line rounded-xl border border-line">{orders.map((o) => <li key={o._id}><Link to={`/buyer/orders/${o._id}`} className="flex justify-between gap-3 px-4 py-3 text-sm hover:bg-surface-2"><span><span className="tnum font-medium text-cobalt">{o.orderNumber}</span> · {o.item.title}</span><span className="tnum font-semibold">{money(o.total)}</span></Link></li>)}</ul>
             <div className="mt-6 flex gap-2"><Link to="/buyer/orders" className="btn-primary">Track orders</Link><Link to="/products" className="btn-secondary">Continue shopping</Link></div>
           </>) : (<>
@@ -192,6 +205,11 @@ export function Pay() {
             <p className="tnum mt-4 text-[34px] font-semibold text-heading">{money(total)}</p>
             <p className="text-sm text-slate">{orders.length} {orders.length === 1 ? 'order' : 'orders'}: {orders.map((o) => o.orderNumber).join(', ')}</p>
             {result?.outcome === 'failed' && <p className="mt-4 flex items-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700"><XCircle size={15} /> The payment did not go through. Try again, or cancel the order and choose cash on delivery.</p>}
+            {sp.get('cancelled') && !result && <p className="mt-4 rounded-lg bg-surface-2 px-3 py-2 text-sm text-slate">You left the card page before paying. You can try again.</p>}
+            {live && method === 'card' ? (<>
+              <p className="mt-6 flex items-center gap-1.5 text-sm text-slate"><Lock size={14} /> You will pay on Stripe's secure page. REQORA never sees your card number.</p>
+              <div className="mt-4 flex gap-2"><button className="btn-primary flex-1" disabled={busy} onClick={payCard}>{busy ? (sessionId ? 'Checking payment...' : 'Opening card page...') : `Pay ${money(total)} by card`}</button></div>
+            </>) : (<>
             <div className="mt-6 rounded-xl border border-brass/30 bg-brass-light/60 p-4 text-sm text-brass-dark">
               <p className="flex items-center gap-1.5 font-semibold"><FlaskConical size={15} /> Test mode</p>
               <p className="mt-1">The {METHOD_NAME[method]} gateway is not connected to a live merchant account yet. Choose the result to continue. No money moves and no details are collected.</p>
@@ -200,6 +218,7 @@ export function Pay() {
               <button className="btn-primary flex-1" disabled={busy} onClick={() => pay('paid')}>{busy ? 'Processing...' : `Pay ${money(total)}`}</button>
               <button className="btn-secondary" disabled={busy} onClick={() => pay('failed')}>Simulate failure</button>
             </div>
+            </>)}
             <Link to="/buyer/orders" className="mt-4 inline-block text-xs text-slate hover:text-heading">Pay later from My orders</Link>
           </>)}
         </div>))}

@@ -25,3 +25,28 @@ test('category paths put subcategories under their parent', () => {
   assert.equal(cats[1].parentName, 'Electronics');
 });
 
+
+import crypto from 'node:crypto';
+import { verifyStripeSignature, PAYABLE_ONLINE } from '../src/utils/payments.js';
+import { normalisePhone } from '../src/utils/sms.js';
+
+test('stripe webhook signature: valid, tampered and stale', () => {
+  const secret = 'whsec_test'; const body = '{"id":"evt_1"}'; const t = Math.floor(Date.now() / 1000);
+  const sig = crypto.createHmac('sha256', secret).update(`${t}.${body}`).digest('hex');
+  assert.equal(verifyStripeSignature(body, `t=${t},v1=${sig}`, secret), true);
+  assert.equal(verifyStripeSignature(`${body} `, `t=${t},v1=${sig}`, secret), false);
+  assert.equal(verifyStripeSignature(body, `t=${t - 1000},v1=${sig}`, secret), false);
+});
+
+test('payment modes decide which online methods are offered', () => {
+  assert.deepEqual(PAYABLE_ONLINE('test', false), ['jazzcash', 'easypaisa', 'card']);
+  assert.deepEqual(PAYABLE_ONLINE('live', true), ['card']);
+  assert.deepEqual(PAYABLE_ONLINE('live', false), []);
+  assert.deepEqual(PAYABLE_ONLINE('off', true), []);
+});
+
+test('phone numbers are normalised for SMS', () => {
+  assert.equal(normalisePhone('0300 1234567'), '+923001234567');
+  assert.equal(normalisePhone('923001234567'), '+923001234567');
+  assert.equal(normalisePhone('12345'), '');
+});

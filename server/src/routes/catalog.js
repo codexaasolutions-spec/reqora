@@ -1,12 +1,14 @@
 import { Router } from 'express';
 import { Category, Product, User, Offer, Review } from '../models/index.js';
 import { getSettings } from '../utils/settings.js';
-import { protect, allow } from '../middleware/auth.js';
+import { protect, allow, optionalAuth } from '../middleware/auth.js';
 import { upload, pickImage, removeUpload, GALLERY_MAX } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
 import { sellerReliability } from '../utils/reliability.js';
 import { withPaths, categoryFilter } from '../utils/categories.js';
 import { alertMatchingRequests } from '../utils/alerts.js';
+import { indexDoc } from '../utils/vector.js';
+import { findAlternatives, recommendations, priceSuggestion } from '../utils/recommend.js';
 
 const r = Router();
 
@@ -30,7 +32,21 @@ r.get('/products', wrap(async (req, res) => {
     Product.find(filter).populate('category', 'name').populate('seller', 'businessName name').sort(sorts[sort] || { createdAt: -1 }).skip(skip).limit(limit).lean(),
     Product.countDocuments(filter),
   ]);
-  res.json({ items, total, page, pages: Math.ceil(total / limit) });
+  // Nothing found for a search: suggest close alternatives (semantic when the AI service is on).
+  const alternatives = !total && q && page === 1 ? await findAlternatives({ text: q, category: category || undefined, limit: 8 }) : undefined;
+  res.json({ items, total, page, pages: Math.ceil(total / limit), ...(alternatives && { alternatives }) });
+}));
+
+// Home page "Recommended for you" (personal for signed-in buyers, popular otherwise).
+r.get('/products/recommended', optionalAuth, wrap(async (req, res) => {
+  res.set('Cache-Control', 'private, no-store');
+  res.json(await recommendations(req.user, Math.min(12, Number(req.query.limit) || 8)));
+}));
+
+// Seller/supplier pricing help: market range for similar items, adjusted for current demand.
+r.get('/products/price-suggestion', protect, allow('seller', 'supplier'), wrap(async (req, res) => {
+  const { name, category, condition } = req.query;
+  res.json(await priceSuggestion({ name: String(name || '').slice(0, 200), category: /^[a-f\d]{24}$/i.test(String(category || '')) ? category : undefined, condition: ['new', 'used', 'refurbished'].includes(condition) ? condition : undefined, seller: req.user._id }));
 }));
 
 // Brands that appear in the live catalogue (for the brand filter).
@@ -110,6 +126,7 @@ r.post('/products', protect, allow('seller'), upload.product(), wrap(async (req,
   const { requireProductApproval } = await getSettings();
   const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req), gallery: (req.galleryUrls || []).slice(0, GALLERY_MAX), approval: requireProductApproval ? 'pending' : 'approved' });
   alertMatchingRequests(p).catch(() => {});
+  indexDoc('product', p);
   res.status(201).json({ product: p });
 }));
 
@@ -143,6 +160,7 @@ r.put('/products/:id', protect, allow('seller'), upload.product(), wrap(async (r
   // A rejected listing goes back to the review queue once the seller edits it.
   if (p.approval === 'rejected') { p.approval = 'pending'; p.rejectionReason = undefined; }
   await p.save();
+  indexDoc('product', p);
   res.json({ product: p });
 }));
 

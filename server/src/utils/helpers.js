@@ -1,6 +1,8 @@
 import { Notification, AuditLog, User } from '../models/index.js';
 import { emitTo } from './realtime.js';
 import { sendEmail } from './email.js';
+import { sendPush } from './push.js';
+import { sendSms, SMS_TYPES } from './sms.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -40,14 +42,17 @@ export const NOTIFY_CATEGORY = {
 export async function notify(user, type, message, link) {
   try {
     const cat = NOTIFY_CATEGORY[type];
-    const u = await User.findById(user).select('notifyPrefs email').lean();
+    const u = await User.findById(user).select('notifyPrefs email phone').lean();
     if (cat && u?.notifyPrefs?.[cat] === false) return;
     const n = await Notification.create({ user, type, message, link });
     emitTo(user, 'notification', { _id: n._id, type, message, link });
-    // Email copy (when admin has set up email and the user has not turned it off). Chat messages stay in-app only.
-    if (type !== 'message' && u?.email && u.notifyPrefs?.email !== false) {
-      sendEmail(u.email, `REQORA: ${message.slice(0, 90)}`, message, link).catch(() => {});
-    }
+    // Other channels run in the background and never block or fail the request.
+    // Email copy (admin set up email, user did not turn it off). Chat messages stay in-app (and push) only.
+    if (type !== 'message' && u?.email && u.notifyPrefs?.email !== false) sendEmail(u.email, `REQORA: ${message.slice(0, 90)}`, message, link).catch(() => {});
+    // Browser push to the user's devices that turned it on.
+    if (u?.notifyPrefs?.push !== false) sendPush(user, message, link).catch(() => {});
+    // SMS only for orders and payments, and only when the user opted in.
+    if (SMS_TYPES.includes(type) && u?.phone && u.notifyPrefs?.sms === true) sendSms(u.phone, `REQORA: ${message}`).catch(() => {});
   } catch (e) { console.error('notify failed', e.message); }
 }
 export async function audit(actor, action, target, meta) {

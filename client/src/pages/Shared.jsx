@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Bell, ArrowRight, ChevronRight, Plus, AlertTriangle, Package, ShieldAlert, CheckCheck, Mail, Phone, MapPin, Building2, Scale, Wallet, Search } from 'lucide-react';
 import api, { errMsg, money, dateFmt } from '../lib/api';
@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, State, Empty, Stat, Badge, Table, Field, Tabs, Pager, Section } from '../components/ui';
 import { Ring, StackBar, Bars, Funnel } from '../components/Charts';
+import { pushStatus, enablePush, disablePush } from '../lib/push';
 
 const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
@@ -180,10 +181,41 @@ function AdminOverview({ s, recent }) {
             <p className="text-sm text-slate"><span className="tnum font-medium text-heading">{s.activeRequests}</span> of {s.requests} requests are still active.</p></div>
         </Section>
       </div>
+      <DemandPrediction />
       <Section className="mt-6" title="Latest buyer requests" action={<ViewAll to="/admin/requests" />}>
         <Recent items={recent} to={(r) => `/admin/requests/${r._id}`} render={(r) => r.title} empty="No requests on the platform yet." />
       </Section>
     </>
+  );
+}
+
+// Admin: platform-wide demand prediction (weekly history, next-30-days range, unmet demand and supply gaps).
+function DemandPrediction() {
+  const d = useFetch('/admin/insights/demand');
+  const x = d.data;
+  const range = (f) => (f ? `${f.low}–${f.high}` : '—');
+  const wk = (weeks) => weeks.map((n, i) => ({ label: i === weeks.length - 1 ? 'This wk' : `${weeks.length - 1 - i}w`, value: n, color: 'bg-cobalt' }));
+  return (
+    <Section className="mt-6" title="Demand prediction" action={x && <span className="text-xs text-ink-faint">{x.unmetTotal} unmet requests in the last 90 days</span>}>
+      <State f={d}>{x && (<>
+        <div className="grid gap-6 md:grid-cols-2">
+          <div><p className="mb-2 text-xs text-ink-faint">Requests per week (12 weeks) · next 30 days: <span className="tnum font-semibold text-heading">{range(x.totals.requests.next30)}</span></p><Bars items={wk(x.totals.requests.weeks)} height={110} /></div>
+          <div><p className="mb-2 text-xs text-ink-faint">Orders per week (12 weeks) · next 30 days: <span className="tnum font-semibold text-heading">{range(x.totals.orders.next30)}</span></p><Bars items={wk(x.totals.orders.weeks).map((b) => ({ ...b, color: 'bg-brass' }))} height={110} /></div>
+        </div>
+        {!x.enoughHistory && <p className="mt-3 rounded-lg bg-surface-2 px-3 py-2 text-xs text-slate">Forecasts appear once there are 8 weeks of request history. Weekly counts are shown meanwhile.</p>}
+        {x.categories.length > 0 && <div className="mt-6 overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-xs text-ink-faint">
+          <th className="py-1.5 pe-3 text-start font-medium">Category</th><th className="py-1.5 pe-3 text-end font-medium">Last 4 weeks</th><th className="py-1.5 pe-3 text-end font-medium">Change</th><th className="py-1.5 pe-3 text-end font-medium">Next 30 days</th><th className="py-1.5 pe-3 text-end font-medium">Open requests</th><th className="py-1.5 pe-3 text-end font-medium">In-stock listings</th><th className="py-1.5 text-end font-medium">Unmet (90d)</th></tr></thead>
+          <tbody>{x.categories.map((c) => <tr key={c.category} className="border-t border-line">
+            <td className="py-2 pe-3 text-heading">{c.category}{c.gap && <span className="ms-2 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">Needs sellers</span>}</td>
+            <td className="tnum py-2 pe-3 text-end">{c.last4}</td>
+            <td className={`tnum py-2 pe-3 text-end ${c.change > 0 ? 'text-emerald-700' : c.change < 0 ? 'text-rose-700' : 'text-slate'}`}>{c.change == null ? '—' : `${c.change > 0 ? '+' : ''}${c.change}%`}</td>
+            <td className="tnum py-2 pe-3 text-end font-medium text-heading">{range(c.next30)}</td>
+            <td className="tnum py-2 pe-3 text-end">{c.open}</td><td className="tnum py-2 pe-3 text-end">{c.listings}</td><td className="tnum py-2 text-end">{c.unmet}</td></tr>)}</tbody></table></div>}
+        {x.unmetKeywords.length > 0 && <div className="mt-5"><p className="text-xs text-ink-faint">Most asked for but never offered (recruit sellers for these)</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">{x.unmetKeywords.map((k) => <span key={k.word} className="rounded-full bg-surface-2 px-2.5 py-1 text-xs text-heading">{k.word} <span className="tnum text-ink-faint">×{k.n}</span></span>)}</div></div>}
+        <p className="mt-4 text-[11px] text-ink-faint">{x.method}</p>
+      </>)}</State>
+    </Section>
   );
 }
 
@@ -228,12 +260,19 @@ export function Profile() {
   const { user, setUser } = useAuth(); const toast = useToast();
   const [f, setF] = useState({ name: user.name, phone: user.phone || '', address: user.address || '', city: user.city || '', businessName: user.businessName || '', businessDescription: user.businessDescription || '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const [prefs, setPrefs] = useState({ requests: true, offers: true, orders: true, messages: true, email: true, ...(user.notifyPrefs || {}) });
+  const [push, setPush] = useState('…'); const [pushBusy, setPushBusy] = useState(false);
+  useEffect(() => { pushStatus().then(setPush).catch(() => setPush('unsupported')); }, []);
+  const togglePush = async () => {
+    setPushBusy(true);
+    try { if (push === 'on') { await disablePush(); setPush('off'); toast('Push notifications turned off on this device'); } else { await enablePush(); setPush('on'); toast('Push notifications on for this device'); } }
+    catch (x) { toast(x.message || errMsg(x), 'error'); } finally { setPushBusy(false); }
+  };
+  const [prefs, setPrefs] = useState({ requests: true, offers: true, orders: true, messages: true, email: true, sms: false, ...(user.notifyPrefs || {}) });
   const togglePref = async (k) => {
     const next = { ...prefs, [k]: !prefs[k] }; setPrefs(next);
     try { const { data } = await api.patch('/auth/me', { notifyPrefs: next }); setUser(data.user); toast('Notification preferences saved'); } catch (x) { setPrefs(prefs); toast(errMsg(x), 'error'); }
   };
-  const PREFS = [['requests', 'Requests', 'New matching requests, escalations, expiry'], ['offers', 'Offers', 'New, accepted and declined offers'], ['orders', 'Orders & payments', 'Order status, payments, disputes, reviews'], ['messages', 'Messages', 'New chat messages'], ['email', 'Email copies', 'Also email me important notifications (not chat messages)']];
+  const PREFS = [['requests', 'Requests', 'New matching requests, escalations, expiry'], ['offers', 'Offers', 'New, accepted and declined offers'], ['orders', 'Orders & payments', 'Order status, payments, disputes, reviews'], ['messages', 'Messages', 'New chat messages'], ['email', 'Email copies', 'Also email me important notifications (not chat messages)'], ['sms', 'SMS', `Text me about orders and payments${user.phone ? ` at ${user.phone}` : ' (add a phone number to your profile first)'}`]];
   const biz = user.role === 'seller' || user.role === 'supplier';
   const save = async (e) => { e.preventDefault(); try { const { data } = await api.patch('/auth/me', f); setUser(data.user); toast('Profile saved'); } catch (x) { toast(errMsg(x), 'error'); } };
   const change = async (e) => { e.preventDefault(); try { await api.post('/auth/change-password', pw); setPw({ currentPassword: '', newPassword: '' }); toast('Password updated'); } catch (x) { toast(errMsg(x), 'error'); } };
@@ -278,6 +317,8 @@ export function Profile() {
                 <label className="relative inline-flex shrink-0 cursor-pointer"><input type="checkbox" className="peer sr-only" checked={prefs[k]} onChange={() => togglePref(k)} aria-label={l} />
                   <span className="h-6 w-11 rounded-full bg-line-strong transition peer-checked:bg-cobalt" /><span className="absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition peer-checked:translate-x-5" /></label>
               </li>))}</ul>
+            <div className="mt-2 flex items-center justify-between gap-6 border-t border-line pt-4"><span><span className="block text-sm font-medium text-heading">Push on this device</span><span className="block text-xs text-slate">{push === 'unsupported' ? 'This browser does not support push notifications.' : 'Get notifications even when REQORA is closed.'}</span></span>
+              {push !== 'unsupported' && <button type="button" className="btn-secondary btn-sm shrink-0" disabled={pushBusy || push === '…'} onClick={togglePush}>{push === 'on' ? 'Turn off' : 'Turn on'}</button>}</div>
             <p className="mt-3 text-xs text-ink-faint">Account and security notices are always sent.</p>
           </Section>
           <Section title="Security">

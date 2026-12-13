@@ -14,7 +14,7 @@ import auth from './routes/auth.js';
 import catalog from './routes/catalog.js';
 import requests from './routes/requests.js';
 import offers, { sourcing } from './routes/offers.js';
-import orders from './routes/orders.js';
+import orders, { stripeWebhook } from './routes/orders.js';
 import admin from './routes/admin.js';
 import { notifications, dashboard, publicRoutes } from './routes/misc.js';
 import { chats, reviews, disputes, reports, payouts } from './routes/social.js';
@@ -31,6 +31,8 @@ app.use(helmet({
 }));
 app.use(cors({ origin: env.clientOrigin.split(','), credentials: true }));
 app.use(compression()); // gzip JSON, JS, CSS and HTML
+// Stripe signs the exact bytes it sends, so its webhook needs the raw body (registered before the JSON parser).
+app.post('/api/payments/stripe/webhook', express.raw({ type: 'application/json', limit: '1mb' }), stripeWebhook);
 app.use(express.json({ limit: '1mb' }));
 if (env.nodeEnv !== 'test') app.use(morgan('dev'));
 // Uploaded file names never change, so browsers can cache them for a long time.

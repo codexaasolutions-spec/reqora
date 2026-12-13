@@ -11,6 +11,12 @@ import { getStoredEmail, publicEmailView, validateEmailInput, saveEmail, testEma
 import { HelpArticle } from '../models/index.js';
 import { ensureHelpArticles } from '../utils/knowledge.js';
 import { getAIConfig } from '../config/ai.js';
+import { getStoredPayment, publicPaymentView, validatePaymentInput, savePayment, testStripeKey } from '../utils/payments.js';
+import { decrypt } from '../utils/ai-settings.js';
+import { getStoredPush, publicPushView, savePush } from '../utils/push.js';
+import { getStoredSms, publicSmsView, validateSmsInput, saveSms, testSms, normalisePhone } from '../utils/sms.js';
+import { getStoredVector, publicVectorView, validateVectorInput, saveVector, testVector, reindexAll, reindexStatus, vectorConfig, indexDoc } from '../utils/vector.js';
+import { platformDemand } from './misc.js';
 import { completeChat, withAITimeout, listModels } from '../utils/ai-provider.js';
 
 const r = Router();
@@ -240,7 +246,7 @@ r.get('/settings', wrap(async (_req, res) => res.json({ settings: await getSetti
 r.put('/settings', wrap(async (req, res) => {
   const allowed = SETTING_KEYS;
   const nums = { commissionRate: [0, 100], requestValidityDays: [1, 365], escalationHours: [1, 720], deliveryFee: [0, 100000] };
-  if (req.body.paymentMode !== undefined && !['off', 'test'].includes(req.body.paymentMode)) throw new ApiError(400, 'Invalid payment mode');
+  if (req.body.paymentMode !== undefined && !['off', 'test', 'live'].includes(req.body.paymentMode)) throw new ApiError(400, 'Invalid payment mode');
   for (const [k, [lo, hi]] of Object.entries(nums)) if (req.body[k] !== undefined) { const n = Number(req.body[k]); if (!Number.isFinite(n) || n < lo || n > hi) throw new ApiError(400, `${k} must be between ${lo} and ${hi}`); req.body[k] = n; }
   for (const k of allowed) if (req.body[k] !== undefined) await Setting.updateOne({ key: k }, { value: req.body[k] }, { upsert: true });
   await audit(req.user._id, 'settings.update', 'settings', req.body);
@@ -311,6 +317,7 @@ const articleFields = (b) => ({ title: String(b.title || '').trim(), body: Strin
 r.post('/help-articles', wrap(async (req, res) => {
   required(req.body, ['title', 'body']);
   const a = await HelpArticle.create(articleFields(req.body));
+  indexDoc('help', a);
   await audit(req.user._id, 'help.create', String(a._id));
   res.status(201).json({ article: a });
 }));
@@ -318,9 +325,80 @@ r.put('/help-articles/:id', wrap(async (req, res) => {
   required(req.body, ['title', 'body']);
   const a = await HelpArticle.findByIdAndUpdate(req.params.id, articleFields(req.body), { new: true, runValidators: true });
   if (!a) throw new ApiError(404, 'Article not found');
+  indexDoc('help', a);
   res.json({ article: a });
 }));
 r.delete('/help-articles/:id', wrap(async (req, res) => { await HelpArticle.deleteOne({ _id: req.params.id }); res.json({ message: 'Deleted' }); }));
+// Online payments (Stripe card payments). Keys are write-only and stored encrypted.
+r.get('/payments', wrap(async (_req, res) => res.json({ payments: publicPaymentView(await getStoredPayment()) })));
+r.put('/payments', wrap(async (req, res) => {
+  const { value, error } = validatePaymentInput(req.body, await getStoredPayment());
+  if (error) throw new ApiError(400, error);
+  await savePayment(value);
+  await audit(req.user._id, 'payments.settings.update', 'payment', { currency: value.currency, hasSecret: !!value.secretEnc });
+  res.json({ payments: publicPaymentView(value) });
+}));
+r.post('/payments/test', wrap(async (req, res) => {
+  const { value } = validatePaymentInput(req.body, await getStoredPayment());
+  const key = value?.secretEnc ? decrypt(value.secretEnc) : '';
+  if (!key) return res.json({ ok: false, message: 'Enter the Stripe secret key first' });
+  try { await testStripeKey(key); res.json({ ok: true, message: `Stripe key works${key.startsWith('sk_test_') ? ' (test key: use Stripe test cards, no real money)' : ''}` }); }
+  catch (e) { res.json({ ok: false, message: String(e.message).slice(0, 200) }); }
+}));
+
+// Browser push: turning it on creates the VAPID key pair once.
+r.get('/push', wrap(async (_req, res) => res.json({ push: publicPushView(await getStoredPush()) })));
+r.put('/push', wrap(async (req, res) => {
+  const subject = String(req.body?.subject || '').trim();
+  if (subject && !/^(mailto:\S+@\S+|https:\/\/\S+)$/.test(subject)) throw new ApiError(400, 'Contact must be mailto:you@example.com or an https:// address');
+  const v = await savePush({ enabled: !!req.body?.enabled, subject });
+  res.json({ push: publicPushView(v) });
+}));
+
+// SMS gateway (Twilio or any HTTP gateway).
+r.get('/sms', wrap(async (_req, res) => res.json({ sms: publicSmsView(await getStoredSms()) })));
+r.put('/sms', wrap(async (req, res) => {
+  const { value, error } = validateSmsInput(req.body, await getStoredSms());
+  if (error) throw new ApiError(400, error);
+  await saveSms(value);
+  res.json({ sms: publicSmsView(value) });
+}));
+r.post('/sms/test', wrap(async (req, res) => {
+  const { value, error } = validateSmsInput({ ...req.body, enabled: true }, await getStoredSms());
+  if (error) throw new ApiError(400, error);
+  const phone = String(req.body?.phone || req.user.phone || '');
+  if (!normalisePhone(phone)) return res.json({ ok: false, message: 'Enter a phone number to send the test to (03xx xxxxxxx or +92...)' });
+  try { const sent = await testSms(value, phone); res.json({ ok: sent, message: sent ? `Test SMS sent to ${normalisePhone(phone)}` : 'Fill in all the gateway fields first' }); }
+  catch (e) { res.json({ ok: false, message: String(e.message).slice(0, 200) }); }
+}));
+
+// Semantic search (Python AI service + Atlas Vector Search).
+r.get('/vector', wrap(async (_req, res) => {
+  const counts = Object.fromEntries(await Promise.all([['products', Product], ['requests', BuyerRequest], ['help', HelpArticle]].map(async ([k, M]) => [k, { total: await M.estimatedDocumentCount(), indexed: await M.countDocuments({ embedding: { $exists: true } }) }])));
+  res.json({ vector: publicVectorView(await getStoredVector()), counts, reindex: reindexStatus });
+}));
+r.put('/vector', wrap(async (req, res) => {
+  const { value, error } = validateVectorInput(req.body, await getStoredVector());
+  if (error) throw new ApiError(400, error);
+  await saveVector(value);
+  await audit(req.user._id, 'vector.settings.update', 'vector', { enabled: value.enabled, url: value.url });
+  res.json({ vector: publicVectorView(value) });
+}));
+r.post('/vector/test', wrap(async (req, res) => {
+  const { value, error } = validateVectorInput({ ...req.body, enabled: false }, await getStoredVector());
+  if (error) throw new ApiError(400, error);
+  if (!value.url) return res.json({ ok: false, message: 'Enter the AI service URL first' });
+  try { const t = await testVector(value); await saveVector({ ...(await getStoredVector() || {}), dimensions: t.dimensions }); res.json({ ok: true, message: `Connected: ${t.model}, ${t.dimensions} dimensions` }); }
+  catch (e) { res.json({ ok: false, message: String(e.message).slice(0, 200) }); }
+}));
+r.post('/vector/reindex', wrap(async (req, res) => {
+  if (!(await vectorConfig())) throw new ApiError(409, 'Turn semantic search on and save first');
+  res.json({ reindex: await reindexAll({ all: !!req.body?.all }) });
+}));
+
+// Platform-wide demand prediction for the admin dashboard.
+r.get('/insights/demand', wrap(async (_req, res) => res.json(await platformDemand())));
+
 r.get('/audit', wrap(async (_req, res) => res.json({ items: await AuditLog.find().sort('-createdAt').limit(50).populate('actor', 'name').lean() })));
 
 export default r;

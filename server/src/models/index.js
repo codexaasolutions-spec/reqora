@@ -34,6 +34,8 @@ const userSchema = new Schema({
     requests: { type: Boolean, default: true }, offers: { type: Boolean, default: true },
     orders: { type: Boolean, default: true }, messages: { type: Boolean, default: true },
     email: { type: Boolean, default: true },   // also send important notifications by email (when email is set up by admin)
+    push: { type: Boolean, default: true },    // browser push on devices where the user turned it on
+    sms: { type: Boolean, default: false },    // SMS for orders and payments (opt-in: SMS costs the platform money)
   },
 }, opts);
 
@@ -67,6 +69,7 @@ const productSchema = new Schema({
   approval: { type: String, enum: ['pending', 'approved', 'rejected'], index: true },
   rejectionReason: String,
   rating: { avg: { type: Number, default: 0 }, count: { type: Number, default: 0 } },
+  embedding: { type: [Number], select: false },   // sentence embedding for semantic search (AI service)
 }, opts);
 productSchema.index({ name: 'text', description: 'text', brand: 'text' });
 
@@ -99,6 +102,7 @@ const requestSchema = new Schema({
   participants: [new Schema({ buyer: oid('User'), quantity: { type: Number, min: 1 }, at: { type: Date, default: Date.now }, order: oid('Order') }, { _id: false })],
   savedBy: [oid('User')],
   declinedBy: [oid('User')],
+  embedding: { type: [Number], select: false },   // sentence embedding for semantic matching (AI service)
 }, opts);
 requestSchema.index({ title: 'text', description: 'text' });
 
@@ -250,6 +254,15 @@ const helpArticleSchema = new Schema({
   tags: [{ type: String, trim: true, maxlength: 40 }],
   kind: { type: String, enum: ['faq', 'policy'], default: 'faq' },
   active: { type: Boolean, default: true },
+  embedding: { type: [Number], select: false },
 }, opts);
 helpArticleSchema.index({ title: 'text', body: 'text', tags: 'text' }, { weights: { title: 5, tags: 3, body: 1 } });
 export const HelpArticle = m('HelpArticle', helpArticleSchema);
+
+// Browser push subscriptions (Web Push / VAPID), one per device and browser.
+const pushSubSchema = new Schema({
+  user: oid('User', { required: true, index: true }),
+  endpoint: { type: String, required: true, unique: true },
+  keys: { p256dh: String, auth: String },
+}, opts);
+export const PushSubscription = m('PushSubscription', pushSubSchema);

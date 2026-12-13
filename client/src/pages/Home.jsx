@@ -24,6 +24,7 @@ export default function Home() {
       <HomeBanners />
       <Categories cats={cats} />
       <Featured products={products} />
+      <Recommended />
       <HowItWorks />
       <Compare />
       <LiveDemand community={community} />
@@ -175,6 +176,22 @@ function Featured({ products }) {
           {items.map((p) => <ProductCard key={p._id} p={p} />)}
         </Stagger>
         {products.error && <p className="mt-6 text-sm text-rose-700">{products.error}</p>}
+      </Container>
+    </section>
+  );
+}
+
+/* ------------------------------- Recommended ------------------------------ */
+// Personal for signed-in buyers (from their requests and orders, semantic when the AI service is on), popular otherwise.
+function Recommended() {
+  const r = useFetch('/products/recommended', { limit: 8 });
+  const items = r.data?.items || [];
+  if (items.length < 4) return null;
+  return (
+    <section className="pb-28 lg:pb-40">
+      <Container>
+        <SectionHead eyebrow={r.data.reason} title={r.data.method === 'popular' ? 'Popular right now' : 'Recommended for you'} action={<MoreLink to="/products">View all</MoreLink>} />
+        <div className="mt-12 grid grid-cols-2 gap-x-5 gap-y-12 lg:grid-cols-4 lg:gap-x-6">{items.map((p) => <ProductCard key={p._id} p={p} />)}</div>
       </Container>
     </section>
   );

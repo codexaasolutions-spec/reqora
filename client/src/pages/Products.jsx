@@ -154,7 +154,11 @@ export default function Products() {
                 <select className="input w-auto py-2" aria-label="Sort" value={f.sort} onChange={(e) => apply(null, { sort: e.target.value })}>{SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
               </div>
             </div>
-            <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request</Link>} />}>
+            <State f={{ ...list, loading: list.loading && !list.data }} empty={list.data && !list.data.items.length && <>
+              <Empty title="Nothing matches yet" hint="Try different filters, or post a request and let sellers come to you." action={<Link to={`/buyer/requests/new${f.q ? `?title=${encodeURIComponent(f.q)}` : ''}`} className="btn-primary">Post a request</Link>} />
+              {list.data.alternatives?.items?.length > 0 && <div className="mt-10"><h2 className="text-lg text-heading">You might like these instead</h2><p className="mt-1 text-sm text-slate">{list.data.alternatives.method === 'semantic' ? 'Products with a similar meaning to your search.' : 'Products that share some words with your search.'}</p>
+                <div className="mt-6 grid grid-cols-2 gap-x-5 gap-y-7 xl:grid-cols-3">{list.data.alternatives.items.map((p) => <ProductCard key={p._id} p={p} />)}</div></div>}
+            </>}>
               <Stagger replay={list.data?.items.map((p) => p._id).join()} step={45} className={`grid grid-cols-2 gap-x-5 gap-y-7 transition-opacity duration-300 xl:grid-cols-3 ${list.loading ? 'opacity-60' : ''}`}>{list.data?.items.map((p) => <ProductCard key={p._id} p={p} />)}</Stagger>
               <Pager page={f.page} pages={list.data?.pages} onChange={(page) => commit({ ...f, page })} />
               <div className="mt-12 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-surface p-6">
