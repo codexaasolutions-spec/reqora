@@ -1,6 +1,6 @@
-# REQORA assistant
+# REQORA Assistant
 
-The floating assistant is available throughout the application, for guests too (guests cannot look up orders). English, Urdu and Roman Urdu are supported. Conversations stay in browser memory and clear when the account changes or the user clears the conversation.
+A floating assistant (bottom corner, `client/src/components/Assistant.jsx`) in both the public site and the workspaces. It works for guests; signed-in users can also ask about their own orders and requests. English, Urdu and Roman Urdu. The conversation is kept in `sessionStorage` for the tab.
 
 ## Enable in Railway
 
@@ -19,17 +19,17 @@ Free options: Gemini and Groq have free API tiers; OpenRouter has free models; O
 
 ## Behaviour and boundaries
 
-- `POST /api/ai/chat`: optional sign-in; 20 requests per 10 minutes per user (per IP for guests). Body: `message`, optional `history` of at most six user/assistant messages, optional interface `language` (`en` or `ur`). Each message is capped at 1,200 characters.
-- The provider handles intent, product search terms and general navigation guidance. Product prices/stock and order/payment statuses are rendered separately from database records, never from generated prose. Product search follows the catalogue's active/approval/suspended-seller restrictions.
-- Order lookups include only orders where the current user is buyer or seller. Even admins cannot retrieve other users' orders through the assistant. Addresses, payment credentials, private messages and customer profiles are not included.
-- The assistant has no write tools. It cannot post requests, accept offers, purchase, pay, cancel or change account information. Manual flows remain independent.
-- Messages/history go to the configured AI provider; the UI discloses this. Database product/order records are not sent to the model. Server code does not log message content or provider error bodies.
-- Missing configuration, invalid provider responses, API failures and an eight-second total deadline return `available: false`, `code: AI_UNAVAILABLE` and localized guidance. Manual navigation links remain usable.
-- The rate limiter is process-local, consistent with this app's current deployment. Multiple server replicas would need a shared rate-limit store.
-- `POST /api/ai/extract-request` (buyers): turns the wizard's title/description into suggested fields (category from the real category list, PKR budgets, specs). The server sanitises the result; the buyer ticks what to apply.
+- `POST /api/ai/chat` (optional sign-in). Body `{ messages: [{ role, content }] }`: the last 12 are used, 1,000 characters each. 20 requests per 10 minutes per user (per IP for guests). Response `{ reply, links: [{ label, url }] }`.
+- The model calls server tools in a loop (at most 4 rounds): `search_products`, `get_my_orders`, `get_order`, `get_my_requests`, `how_reqora_works`, `draft_request`. Each tool reads MongoDB with the normal visibility rules (approved, active, in-stock products from non-suspended sellers; only orders where the user is buyer or seller, even for admins). Guests get "Please sign in" for orders and requests.
+- Links under the reply are built by the server from tool results, never from model text. The prompt forbids prices, stock or order status that did not come from a tool, delivery promises and discounts.
+- The model needs tool (function) calling. Most hosted models support it; some small local models do not, in which case the assistant shows the unavailable message.
+- `POST /api/ai/extract-request` (buyers): `{ text }` up to 2,000 characters. Returns `{ ok: true, fields }` (category mapped to a real category id) or `{ ok: false, reason: "AI unavailable" }`. Used by "Fill details with AI" and by `draft_request`.
+- Seller matching: when a request is posted, keywords are stored on `request.matching` (AI-normalised when configured, otherwise raw words) and sellers are scored (category, brand, matching listings, stock, rating) before being notified. The seller feed shows the score and its reasons; "Best match" sorts by it.
+- `GET /api/dashboard/insights/summary`: optional 2-3 sentence AI advice from aggregated numbers only, cached 24 h per seller.
+- No key, a provider error or the time limit returns HTTP 200 with the unavailable message; every manual flow keeps working. Server code does not log message content or provider errors.
 
 ## Validation
 
-From `server/`, run `node --test tests/chatbot.test.js` with a test `JWT_SECRET` and `NODE_ENV=test`. Tests mock provider/database reads and never spend API credits or alter the database. They cover guest access, user isolation, catalogue visibility, rate limits, input limits, language fallback, provider errors and timeout cancellation.
+From `server/`, run `node --test tests/assistant.test.js` with a test `JWT_SECRET` and `NODE_ENV=test`. Tests mock provider/database reads and never spend API credits or alter the database. They cover guest access, user isolation, catalogue visibility, rate limits, input limits, language fallback, provider errors and timeout cancellation.
 
 Real provider responses require valid Railway credentials and an available model; mocked tests do not establish live model quality or availability.

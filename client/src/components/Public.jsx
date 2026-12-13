@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Menu, X, ArrowRight, Search, ShoppingCart, Home, Store, Users, User } from 'lucide-react';
 import BottomNav from './BottomNav';
+import Assistant from './Assistant';
 import SearchBox from './SearchBox';
 import { useT, LangSwitch } from '../context/LangContext';
 import { useCart } from '../context/CartContext';
@@ -85,6 +86,7 @@ export function PublicLayout() {
         ...(showCart ? [['/cart', 'Cart', ShoppingCart, cart.count]] : []),
         [user ? home : '/login', user ? 'Account' : 'Sign in', User, 0, true],
       ]} />
+      <Assistant />
     </div>
   );
 }

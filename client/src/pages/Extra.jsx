@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Wallet, TrendingUp, Cpu, User as UserIcon } from 'lucide-react';
+import { Search, Wallet, TrendingUp, Cpu, User as UserIcon, Sparkles } from 'lucide-react';
 import api, { errMsg, money, dateFmt, label } from '../lib/api';
 import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
@@ -36,6 +36,7 @@ export function BuyerCommunity() {
 // ---------------- Seller: analytics and demand insights ----------------
 export function SellerInsights() {
   const d = useFetch('/dashboard/insights');
+  const summary = useFetch('/dashboard/insights/summary');
   const x = d.data;
   return (
     <>
@@ -62,13 +63,20 @@ export function SellerInsights() {
               {x.demand.length ? <ul className="-my-2 divide-y divide-line">{x.demand.map((t) => <li key={t.category} className="flex justify-between gap-3 py-2.5 text-sm"><span className="truncate text-heading">{t.category}{t.mine && <span className="ml-2 rounded bg-cobalt-50 px-1.5 text-[11px] text-cobalt-700">you sell here</span>}</span><span className="tnum shrink-0 text-slate">{t.requests} requests · {t.quantity} units{t.previous !== undefined && <span className={`ms-2 text-[11px] font-medium ${t.requests > t.previous ? 'text-green-700' : t.requests < t.previous ? 'text-red-600' : 'text-ink-faint'}`} title="Compared with the 30 days before">{t.requests > t.previous ? '▲' : t.requests < t.previous ? '▼' : '='} {t.previous} before</span>}</span></li>)}</ul> : <p className="text-sm text-slate">No requests in the last 30 days.</p>}
             </Section>
           </div>
-          <Section className="mt-6" title="Demand forecast for your categories">
-            {x.forecast ? <div>
-              <p className="text-sm text-slate">Next week: <span className="tnum text-lg font-semibold text-heading">~{x.forecast.nextWeek}</span> requests</p>
-              <div className="mt-4 flex h-24 items-end gap-1" aria-label="Requests per week, last 12 weeks">{x.forecast.weeks.map((w) => { const max = Math.max(1, ...x.forecast.weeks.map((k) => k.requests)); return <div key={w.weeksAgo} title={`${w.weeksAgo ? `${w.weeksAgo} weeks ago` : 'This week'}: ${w.requests}`} className="flex-1 rounded-t bg-ai/70" style={{ height: `${Math.max(4, (w.requests / max) * 100)}%` }} />; })}</div>
-              <p className="mt-3 text-xs text-ink-faint">Estimate based on past requests ({x.forecast.method}). Not a guarantee.</p>
-            </div> : <p className="text-sm text-slate">Not enough data yet. A forecast appears once your categories have 8 weeks of request history.</p>}
-          </Section>
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <Section title="Demand trends: top keywords (30 days)">
+              {x.keywords?.length ? <ul className="-my-2 divide-y divide-line">{x.keywords.map((k) => <li key={k.keyword} className="flex justify-between gap-3 py-2 text-sm"><span className="truncate text-heading">{k.keyword}</span><span className="tnum shrink-0 text-slate">{k.requests} requests<span className={`ms-2 text-[11px] font-medium ${k.requests > k.previous ? 'text-green-700' : k.requests < k.previous ? 'text-red-600' : 'text-ink-faint'}`}>{k.requests > k.previous ? '▲' : k.requests < k.previous ? '▼' : '='} {k.previous} before</span></span></li>)}</ul> : <p className="text-sm text-slate">No requests in the last 30 days.</p>}
+              <p className="mt-4 rounded-lg bg-surface-2 px-3 py-2 text-sm text-slate"><span className="tnum font-semibold text-heading">{x.unfilled ?? 0}</span> unfilled requests in your categories right now.</p>
+            </Section>
+            <Section title="Predicted demand next 30 days">
+              {x.forecast?.length ? <ul className="-my-2 divide-y divide-line">{x.forecast.map((c) => { const max = Math.max(1, ...c.weeks); return <li key={c.category} className="py-2.5 text-sm">
+                <div className="flex items-center justify-between gap-3"><span className="truncate text-heading">{c.category}</span>{c.next30 ? <span className="tnum shrink-0 font-semibold text-heading">{c.next30.low === c.next30.high ? c.next30.low : `${c.next30.low}–${c.next30.high}`} requests</span> : <span className="shrink-0 text-xs text-ink-faint">Not enough data yet</span>}</div>
+                {c.next30 && <div className="mt-2 flex h-8 items-end gap-0.5" aria-label="Requests per week, last 12 weeks">{c.weeks.map((n, i) => <div key={i} title={`${11 - i ? `${11 - i} weeks ago` : 'This week'}: ${n}`} className="flex-1 rounded-t bg-ai/60" style={{ height: `${Math.max(6, (n / max) * 100)}%` }} />)}</div>}
+              </li>; })}</ul> : <p className="text-sm text-slate">Not enough data yet. Add products to see demand in your categories.</p>}
+              <p className="mt-3 text-xs text-ink-faint">Estimate based on past requests: a range between the 4-week moving average and the 8-week trend. Shown only for categories with 8+ weeks of history. Not a guarantee.</p>
+            </Section>
+          </div>
+          {summary.data?.summary && <div className="mt-6 rounded-xl border border-ai/30 bg-ai-light/40 p-4"><p className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ai-dark"><Sparkles size={13} /> AI summary</p><p className="text-sm leading-relaxed text-heading">{summary.data.summary}</p><p className="mt-2 text-[11px] text-ink-faint">Written by AI from the numbers above. Check before acting.</p></div>}
           <Section className="mt-6" title="Open requests matching your categories" action={<Link to="/seller/requests" className="text-[13px] font-medium text-cobalt-300">All requests</Link>}>
             {x.matching.length ? <ul className="-my-2 divide-y divide-line">{x.matching.map((r) => <li key={r._id}><Link to={`/seller/requests/${r._id}`} className="flex justify-between gap-3 py-2.5 text-sm hover:text-cobalt-700"><span className="truncate font-medium text-heading">{r.title}</span><span className="tnum shrink-0 text-slate">{r.category?.name} · Qty {r.quantity}{r.budget ? ` · ${money(r.budget)}` : ''}</span></Link></li>)}</ul> : <p className="text-sm text-slate">No open requests in your categories right now.</p>}
           </Section>

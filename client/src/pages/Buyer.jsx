@@ -6,6 +6,7 @@ import useFetch from '../lib/useFetch';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, State, Empty, Badge, Field, Pager, Tabs } from '../components/ui';
 import { Glyph } from '../components/Brand';
+import { useT } from '../context/LangContext';
 
 const REQ_TABS = [['', 'All'], ['open', 'Open'], ['offers_received', 'Offers received'], ['supplier_sourcing', 'Sourcing'], ['supplier_offers_received', 'Supplier offers'], ['ordered', 'Ordered'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
 
@@ -44,46 +45,49 @@ const Metric = ({ k, v }) => <div className="sm:min-w-[110px] sm:text-right"><p 
 
 const STEPS = ['Describe', 'Budget & specs', 'Images', 'Review'];
 
-// "Fill details with AI": suggestions from the description; the buyer ticks what to apply. Manual entry always works.
+// "Fill details with AI": suggestions from the title and description; the buyer ticks what to apply. Never submits.
+const CONDITION_LABEL = { any: 'Any condition', new: 'New', used: 'Used', refurbished: 'Refurbished' };
 function AIFill({ text, onApply }) {
-  const [state, setState] = useState('idle'); const [fields, setFields] = useState(null); const [pick, setPick] = useState({});
+  const t = useT();
+  const [state, setState] = useState('idle'); const [rows, setRows] = useState(null); const [pick, setPick] = useState({});
   const run = async () => {
-    setState('busy'); setFields(null);
+    setState('busy'); setRows(null);
     try {
-      const { data } = await api.post('/ai/extract-request', { text }, { timeout: 12000 });
-      if (!data.available) { setState('off'); return; }
+      const { data } = await api.post('/ai/extract-request', { text }, { timeout: 30000 });
+      if (!data.ok) { setState('off'); return; }
       const fx = data.fields;
-      const rows = [
-        fx.title && ['title', 'Title', fx.title],
-        fx.category && ['category', 'Category', fx.category.name, fx.category.id],
-        fx.brand && ['brand', 'Brand', fx.brand],
-        fx.condition && ['condition', 'Condition', fx.condition],
-        fx.quantity && ['quantity', 'Quantity', fx.quantity],
+      const list = [
+        fx.title && ['title', 'Title', fx.title, fx.title],
+        fx.category && ['category', 'Category', fx.categoryName, fx.category],
+        fx.brand && ['brand', 'Brand', fx.brand, fx.brand],
+        fx.condition && ['condition', 'Condition', t(CONDITION_LABEL[fx.condition]), fx.condition],
+        fx.quantity && ['quantity', 'Quantity', fx.quantity, fx.quantity],
         fx.minBudget && ['minBudget', 'Minimum budget', money(fx.minBudget), fx.minBudget],
         fx.maxBudget && ['budget', 'Maximum budget', money(fx.maxBudget), fx.maxBudget],
-        fx.deliveryCity && ['deliveryCity', 'Delivery city', fx.deliveryCity],
-        fx.specs.length && ['specs', 'Specifications', fx.specs.map((x) => `${x.label}: ${x.value}`).join(', '), fx.specs.map((x) => `${x.label}: ${x.value}`).join('\n')],
+        fx.specs?.length && ['specs', 'Specifications', fx.specs.join(', '), fx.specs.join('\n')],
+        fx.deliveryCity && ['deliveryCity', 'Delivery city', fx.deliveryCity, fx.deliveryCity],
       ].filter(Boolean);
-      if (!rows.length) { setState('empty'); return; }
-      setFields(rows); setPick(Object.fromEntries(rows.map((r) => [r[0], true]))); setState('done');
+      if (!list.length) { setState('empty'); return; }
+      setRows(list); setPick(Object.fromEntries(list.map((r) => [r[0], true]))); setState('done');
     } catch { setState('off'); }
   };
-  const apply = () => { onApply(Object.fromEntries(fields.filter((r) => pick[r[0]]).map((r) => [r[0], r[3] ?? r[2]]))); setState('idle'); setFields(null); };
+  const apply = () => { onApply(Object.fromEntries(rows.filter((r) => pick[r[0]]).map((r) => [r[0], r[3]]))); setState('idle'); setRows(null); };
   return (
     <div className="rounded-xl border border-ai/30 bg-ai-light/40 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate">Wrote a description? Let AI fill the other fields for you to check.</p>
+        <p className="text-xs text-slate">{t('Wrote a description? AI can fill the other fields for you to check.')}</p>
         <button type="button" disabled={state === 'busy' || text.trim().length < 5} onClick={run} className="btn bg-ai px-3 py-1.5 text-xs text-white hover:bg-ai-dark disabled:opacity-50">
-          {state === 'busy' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Fill details with AI</button>
+          {state === 'busy' ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} {t('Fill details with AI')}</button>
       </div>
       <div aria-live="polite">
-        {state === 'busy' && <p className="mt-2 text-xs text-ai-dark">Understanding your request…</p>}
-        {state === 'off' && <p className="mt-2 text-xs text-slate">AI is unavailable right now. Fill the details yourself.</p>}
-        {state === 'empty' && <p className="mt-2 text-xs text-slate">AI could not find extra details. Add more to the description or fill the fields yourself.</p>}
+        {state === 'busy' && <p className="mt-2 text-xs text-ai-dark">{t('Understanding your request…')}</p>}
+        {state === 'off' && <p className="mt-2 text-xs text-slate">{t('AI is unavailable right now. Fill the details yourself.')}</p>}
+        {state === 'empty' && <p className="mt-2 text-xs text-slate">{t('AI could not find extra details. Add more to the description or fill the fields yourself.')}</p>}
         {state === 'done' && <div className="mt-3 space-y-1.5">
-          {fields.map(([k, l, shown]) => <label key={k} className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-[#7C3AED]" checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /><span><span className="text-ink-faint">{l}:</span> <span className="text-heading" dir="auto">{String(shown)}</span></span></label>)}
-          <div className="flex gap-2 pt-2"><button type="button" onClick={apply} className="btn bg-ai px-3 py-1.5 text-xs text-white hover:bg-ai-dark">Apply selected</button><button type="button" onClick={() => { setState('idle'); setFields(null); }} className="btn-ghost px-3 py-1.5 text-xs">Dismiss</button></div>
-          <p className="text-[11px] text-ink-faint">Check each value before posting. AI suggestions can be wrong.</p>
+          <p className="text-xs font-semibold text-ai-dark">{t('AI suggestions')}</p>
+          {rows.map(([k, l, shown]) => <label key={k} className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-[#7C3AED]" checked={!!pick[k]} onChange={(e) => setPick({ ...pick, [k]: e.target.checked })} /><span><span className="text-ink-faint">{t(l)}:</span> <span className="text-heading" dir="auto">{String(shown)}</span></span></label>)}
+          <div className="flex gap-2 pt-2"><button type="button" onClick={apply} className="btn bg-ai px-3 py-1.5 text-xs text-white hover:bg-ai-dark">{t('Apply')}</button><button type="button" onClick={() => { setState('idle'); setRows(null); }} className="btn-ghost px-3 py-1.5 text-xs">{t('Dismiss')}</button></div>
+          <p className="text-[11px] text-ink-faint">{t('Check each value before posting. AI suggestions can be wrong.')}</p>
         </div>}
       </div>
     </div>
@@ -93,7 +97,12 @@ function AIFill({ text, onApply }) {
 export function CreateRequest() {
   const nav = useNavigate(); const toast = useToast(); const [sp] = useSearchParams();
   const cats = useFetch('/categories');
-  const [f, setF] = useState({ title: sp.get('title') || '', description: '', category: '', quantity: 1, minBudget: '', budget: '', deliveryCity: '', brand: '', condition: 'any', specs: '' });
+  // Prefill from a link (e.g. the assistant's draft); the buyer still reviews everything and submits.
+  const [f, setF] = useState(() => {
+    const g = (k, max = 2000) => (sp.get(k) || '').slice(0, max);
+    const q = Number(sp.get('quantity'));
+    return { title: g('title', 160), description: g('description'), category: g('category', 40), quantity: Number.isInteger(q) && q > 0 ? q : 1, minBudget: g('minBudget', 12), budget: g('budget', 12), deliveryCity: g('deliveryCity', 80), brand: g('brand', 80), condition: ['any', 'new', 'used', 'refurbished'].includes(sp.get('condition')) ? sp.get('condition') : 'any', specs: g('specs') };
+  });
   const [file, setFile] = useState(null); const [preview, setPreview] = useState(''); const [busy, setBusy] = useState(false);
   const [step, setStep] = useState(1);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -134,7 +143,7 @@ export function CreateRequest() {
           {step === 1 && <Step n="01" t="Describe your product">
             <Field label="Request title"><input className="input text-base" required maxLength={160} placeholder="e.g. Dell laptop, i5, 16GB RAM" value={f.title} onChange={set('title')} /></Field>
             <Field label="Describe what you need" hint="Write in English, Urdu or Roman Urdu. Say what it is for and anything that matters to you."><textarea dir="auto" className="input" rows={4} required value={f.description} onChange={set('description')} placeholder="e.g. Office ke liye laptop chahiye, battery achi ho, warranty ke sath" /></Field>
-            <AIFill text={`${f.title}\n${f.description}`.trim().slice(0, 1200)} onApply={(v) => setF((old) => ({ ...old, ...v }))} />
+            <AIFill text={`${f.title}\n${f.description}`.trim().slice(0, 2000)} onApply={(v) => setF((old) => ({ ...old, ...v }))} />
             <div role="group" aria-label="Category"><span className="label">Category</span>
               <div className="flex flex-wrap gap-2">
                 {[{ _id: '', name: 'Not sure' }, ...(cats.data?.items || [])].map((c) => (

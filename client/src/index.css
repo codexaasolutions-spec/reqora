@@ -353,9 +353,3 @@ html[dir='rtl'] .drawer-from-right { animation-name: drawerInL; }
 html[dir='rtl'] [data-state='closed'] > .drawer-from-left { animation-name: drawerOutR; }
 html[dir='rtl'] [data-state='closed'] > .drawer-from-right { animation-name: drawerOutL; }
 
-/* Assistant sits above the phone tab bar and stays within the available viewport. */
-.chatbot-launcher { position: fixed; z-index: 45; inset-inline-end: 20px; bottom: calc(80px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 52px; min-height: 52px; padding: 14px 18px; border-radius: 999px; background: #7c3aed; color: white; font-size: 13px; font-weight: 600; box-shadow: 0 5px 20px rgb(50 20 100 / .2); }
-.chatbot-launcher:hover { background: #6d28d9; }
-.chatbot-panel { position: absolute; inset-inline-end: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; width: min(410px, calc(100vw - 32px)); height: min(650px, calc(100dvh - 108px - env(safe-area-inset-bottom))); overflow: hidden; border: 1px solid #e7e5e4; border-radius: 18px; background: #fff; box-shadow: 0 20px 70px rgb(15 23 42 / .2); }
-.chatbot-panel textarea.input { min-height: 66px; max-height: 130px; }
-@media (min-width: 1024px) { .chatbot-launcher { bottom: 24px; inset-inline-end: 24px; } .chatbot-panel { bottom: 24px; inset-inline-end: 24px; height: min(680px, calc(100dvh - 48px)); } }

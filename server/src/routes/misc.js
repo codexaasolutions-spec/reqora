@@ -1,8 +1,11 @@
 import { Router } from 'express';
-import { Notification, BuyerRequest, Offer, SourcingOffer, Order, Product, User, Dispute, Report, Payout, Category } from '../models/index.js';
+import { Notification, BuyerRequest, Offer, SourcingOffer, Order, Product, User, Dispute, Report, Payout, Category, Setting } from '../models/index.js';
 import { protect, allow } from '../middleware/auth.js';
 import { wrap } from '../utils/helpers.js';
 import { getSettings } from '../utils/settings.js';
+import { words } from '../utils/extract.js';
+import { getAIConfig } from '../config/ai.js';
+import { completeChat, withAITimeout } from '../utils/ai-provider.js';
 
 export const notifications = Router();
 notifications.use(protect);
@@ -87,6 +90,35 @@ async function monthly() {
   });
 }
 
+// Weekly request counts per category; a forecast only for categories with 8+ weeks of history.
+// Next 30 days = weekly rate x 30/7, shown as a range between a 4-week moving average and an 8-week linear trend.
+const WEEK = 7 * 86400000;
+export function forecastFromWeeks(weeks) {
+  const last8 = weeks.slice(-8);
+  const ma = last8.slice(-4).reduce((t, n) => t + n, 0) / 4;
+  const n = last8.length; const xm = (n - 1) / 2; const ym = last8.reduce((t, v) => t + v, 0) / n;
+  const slope = last8.reduce((t, v, i) => t + (i - xm) * (v - ym), 0) / last8.reduce((t, _v, i) => t + (i - xm) ** 2, 0);
+  const trend = Math.max(0, ym + slope * (n - xm + 1.5)); // centre of the next ~4.3 weeks
+  const k = 30 / 7;
+  return { low: Math.max(0, Math.floor(Math.min(ma, trend) * k)), high: Math.ceil(Math.max(ma, trend) * k) };
+}
+async function demandForecast(categoryIds) {
+  if (!categoryIds.length) return [];
+  const now = Date.now();
+  const [firsts, recent, cats] = await Promise.all([
+    BuyerRequest.aggregate([{ $match: { category: { $in: categoryIds } } }, { $group: { _id: '$category', first: { $min: '$createdAt' } } }]),
+    BuyerRequest.find({ category: { $in: categoryIds }, createdAt: { $gte: new Date(now - 12 * WEEK) } }).select('category createdAt').limit(10000).lean(),
+    Category.find({ _id: { $in: categoryIds } }).select('name').lean(),
+  ]);
+  return cats.map((c) => {
+    const first = firsts.find((f) => String(f._id) === String(c._id))?.first;
+    const weeks = Array(12).fill(0);
+    recent.filter((x) => String(x.category) === String(c._id)).forEach((x) => { const ago = Math.floor((now - new Date(x.createdAt).getTime()) / WEEK); if (ago < 12) weeks[11 - ago] += 1; });
+    const enough = first && now - new Date(first).getTime() >= 8 * WEEK;
+    return { category: c.name, weeks, next30: enough ? forecastFromWeeks(weeks) : null };
+  });
+}
+
 // Seller analytics: sales trend, order mix, best sellers and demand in the seller's categories.
 dashboard.get('/insights', allow('seller'), wrap(async (req, res) => {
   const u = req.user._id;
@@ -101,20 +133,16 @@ dashboard.get('/insights', allow('seller'), wrap(async (req, res) => {
     BuyerRequest.find({ status: { $in: ['open', 'offers_received'] }, category: { $in: myCats } }).select('title quantity budget createdAt category').populate('category', 'name').sort('-createdAt').limit(6).lean(),
     Order.aggregate([{ $match: { seller: u, status: { $ne: 'cancelled' } } }, { $group: { _id: null, total: { $sum: '$total' }, n: { $sum: 1 } } }]),
   ]);
-  // Trend: same categories, previous 30 days. Forecast: 4-week moving average, only with 8+ weeks of history.
+  // Trend: same categories, previous 30 days.
   const since60 = new Date(Date.now() - 60 * 86400000);
   const prev = await BuyerRequest.aggregate([{ $match: { createdAt: { $gte: since60, $lt: since30 }, category: { $in: demand.map((d) => d._id) } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]);
-  const WEEK = 7 * 86400000; const now = Date.now();
-  const [first, recent] = await Promise.all([
-    BuyerRequest.findOne({ category: { $in: myCats } }).sort('createdAt').select('createdAt').lean(),
-    BuyerRequest.find({ category: { $in: myCats }, createdAt: { $gte: new Date(now - 12 * WEEK) } }).select('createdAt').limit(5000).lean(),
-  ]);
-  let forecast = null;
-  if (first && now - new Date(first.createdAt).getTime() >= 8 * WEEK) {
-    const weeks = Array.from({ length: 12 }, (_, i) => ({ weeksAgo: 11 - i, requests: 0 }));
-    recent.forEach((x) => { const ago = Math.floor((now - new Date(x.createdAt).getTime()) / WEEK); if (ago < 12) weeks[11 - ago].requests += 1; });
-    forecast = { weeks, nextWeek: Math.round(weeks.slice(-4).reduce((t, w) => t + w.requests, 0) / 4 * 10) / 10, method: '4-week moving average of requests in your categories' };
-  }
+  // Top keywords in request titles: last 30 days vs the 30 before.
+  const titles = await BuyerRequest.find({ createdAt: { $gte: since60 } }).select('title createdAt').limit(5000).lean();
+  const kw = {};
+  titles.forEach((t) => words(t.title).forEach((w) => { kw[w] ||= { keyword: w, requests: 0, previous: 0 }; kw[w][t.createdAt >= since30 ? 'requests' : 'previous'] += 1; }));
+  const keywords = Object.values(kw).filter((k) => k.requests > 0).sort((a, b) => b.requests - a.requests).slice(0, 8);
+  const unfilled = await BuyerRequest.countDocuments({ status: { $in: ['open', 'offers_received', 'supplier_sourcing'] }, category: { $in: myCats } });
+  const forecast = await demandForecast(myCats);
   const cats = await Category.find({ _id: { $in: demand.map((d) => d._id).filter(Boolean) } }).select('name').lean();
   const months = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(start); d.setMonth(start.getMonth() + i); const key = d.toISOString().slice(0, 7);
@@ -126,8 +154,31 @@ dashboard.get('/insights', allow('seller'), wrap(async (req, res) => {
     mix: mix.map((m) => ({ status: m._id, count: m.n })),
     top: top.map((t) => ({ title: t._id, units: t.units, revenue: t.revenue })),
     demand: demand.map((d) => ({ category: cats.find((c) => String(c._id) === String(d._id))?.name || 'Uncategorised', requests: d.n, previous: prev.find((x) => String(x._id) === String(d._id))?.n || 0, quantity: d.qty, mine: myCats.some((c) => String(c) === String(d._id)) })),
-    matching, forecast,
+    matching, unfilled, keywords, forecast,
   });
+}));
+
+// Optional AI advice from aggregated numbers only (no buyer text). Cached per seller for 24 h. Hidden when AI is unavailable.
+dashboard.get('/insights/summary', allow('seller'), wrap(async (req, res) => {
+  const key = `ai-insights:${req.user._id}`;
+  const cached = await Setting.findOne({ key }).lean();
+  if (cached?.value?.at && Date.now() - new Date(cached.value.at).getTime() < 86400000) return res.json({ summary: cached.value.text });
+  const config = getAIConfig();
+  if (!config) return res.json({ summary: null });
+  const since30 = new Date(Date.now() - 30 * 86400000); const since60 = new Date(Date.now() - 60 * 86400000);
+  const myCats = await Product.find({ seller: req.user._id, status: 'active' }).distinct('category');
+  const [cats, cur, prev, unfilled, orders] = await Promise.all([
+    Category.find({ _id: { $in: myCats } }).select('name').lean(),
+    BuyerRequest.aggregate([{ $match: { createdAt: { $gte: since30 }, category: { $in: myCats } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]),
+    BuyerRequest.aggregate([{ $match: { createdAt: { $gte: since60, $lt: since30 }, category: { $in: myCats } } }, { $group: { _id: '$category', n: { $sum: 1 } } }]),
+    BuyerRequest.countDocuments({ status: { $in: ['open', 'offers_received', 'supplier_sourcing'] }, category: { $in: myCats } }),
+    Order.countDocuments({ seller: req.user._id, createdAt: { $gte: since30 }, status: { $ne: 'cancelled' } }),
+  ]);
+  const numbers = { categories: cats.map((c) => ({ name: c.name, requestsLast30Days: cur.find((x) => String(x._id) === String(c._id))?.n || 0, requestsPrevious30Days: prev.find((x) => String(x._id) === String(c._id))?.n || 0 })), unfilledRequestsInMyCategories: unfilled, myOrdersLast30Days: orders };
+  const text = await withAITimeout((signal) => completeChat(config, 'You advise a seller on a marketplace. Using ONLY these aggregated numbers, write 2-3 short plain-English sentences of practical advice. Do not invent numbers, prices or guarantees.', [{ role: 'user', content: JSON.stringify(numbers) }], signal, { fast: true }), config.timeout);
+  const summary = typeof text === 'string' && text.trim() ? text.trim().slice(0, 600) : null;
+  if (summary) await Setting.updateOne({ key }, { value: { text: summary, at: new Date() } }, { upsert: true });
+  res.json({ summary });
 }));
 
 export const publicRoutes = Router();

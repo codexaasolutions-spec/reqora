@@ -9,6 +9,7 @@ import { Logo } from './Brand';
 import { RouteTransition, usePresence } from './Motion';
 import { ScrollToTop } from './Public';
 import BottomNav from './BottomNav';
+import Assistant from './Assistant';
 import { useT, LangSwitch } from '../context/LangContext';
 
 // Five most-used destinations per role for the phone tab bar.
@@ -185,6 +186,7 @@ export default function Layout() {
       </header>
       <main id="main-content" className="mx-auto max-w-[1240px] px-4 pb-24 pt-8 sm:px-8 sm:pt-12 lg:pb-12"><RouteTransition><Outlet /></RouteTransition></main>
       <BottomNav items={MOBILE[user.role].map(([to, label, Icon, kind]) => [to, label, Icon, kind === 'chat' ? chatUnread : kind === 'notes' ? unread : 0, kind === 'exact'])} />
+      <Assistant />
     </div>
   );
 }

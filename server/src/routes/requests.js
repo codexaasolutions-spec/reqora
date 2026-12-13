@@ -1,10 +1,12 @@
 import { Router } from 'express';
+import mongoose from 'mongoose';
 import { BuyerRequest, Offer, SourcingOffer, Order, Product, User, Category, Review } from '../models/index.js';
 import { getSettings } from '../utils/settings.js';
 import { orderNumber as newOrderNumber } from './orders.js';
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex, notify, pushHistory } from '../utils/helpers.js';
+import { requestKeywords, words } from '../utils/extract.js';
 
 const r = Router();
 r.use(protect);
@@ -57,12 +59,9 @@ r.post('/', allow('buyer'), upload.single('image'), wrap(async (req, res) => {
   const { requestValidityDays } = await getSettings();
   doc.expiresAt = new Date(Date.now() + (Number(requestValidityDays) || 14) * 86400000);
   const request = await BuyerRequest.create(doc);
-  // Notify sellers who have an active product in the same category (simple rule-based matching).
-  if (doc.category) {
-    const sellers = await Product.find({ category: doc.category, status: 'active' }).distinct('seller');
-    await Promise.all(sellers.map((s) => notify(s, 'new_request', `New buyer request: ${request.title}`, `/seller/requests/${request._id}`)));
-  }
   res.status(201).json({ request });
+  // Matching runs after the response so posting never waits on AI or scoring.
+  notifyMatchingSellers(request).catch(() => {});
 }));
 
 r.get('/mine', allow('buyer'), wrap(async (req, res) => {
@@ -80,22 +79,57 @@ r.get('/mine', allow('buyer'), wrap(async (req, res) => {
   res.json({ items: items.map((i) => ({ ...shape(i, req.user), pendingOffers: map[String(i._id)] || 0 })), total, page, pages: Math.ceil(total / limit) });
 }));
 
-// ---- Seller match score (deterministic, explained) ----
-// 40 category, 25 brand, 20 keyword overlap with own listings, 15 enough stock. Reasons are shown to the seller.
-const words = (t) => new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2));
+// ---- Seller matching (deterministic, explained; no invented numbers) ----
+// Points: same category 40, brand 20, keyword overlap with own listings 25, stock in the category 15.
+// Notification ranking also adds seller rating (0-10; unrated sellers count as 3/5).
+export const MATCH_FACTORS = 'Same category 40 · brand 20 · matching listings 25 · stock in category 15';
 export function matchRequest(reqDoc, products) {
   const cat = String(reqDoc.category?._id || reqDoc.category || '');
   const inCat = products.filter((p) => String(p.category) === cat);
   const brand = String(reqDoc.brand || '').toLowerCase().trim();
-  const want = words(reqDoc.title);
+  const keys = reqDoc.matching?.keywords?.length ? reqDoc.matching.keywords : words(`${reqDoc.title} ${reqDoc.specs || ''}`);
   let score = 0; const reasons = [];
-  if (cat && inCat.length) { score += 40; reasons.push('You sell in this category'); }
-  if (brand && products.some((p) => String(p.brand || '').toLowerCase().trim() === brand)) { score += 25; reasons.push(`You list ${reqDoc.brand}`); }
-  let best = null; let overlap = 0;
-  for (const p of products) { const n = [...words(p.name)].filter((w) => want.has(w)).length; if (n > overlap) { overlap = n; best = p; } }
-  if (best && want.size) { score += Math.round(20 * Math.min(1, overlap / Math.min(want.size, 3))); reasons.push(`Similar to your listing "${best.name}"`); }
-  if ((best || inCat[0]) && [best, ...inCat].some((p) => p && p.stock >= (reqDoc.quantity || 1))) { score += 15; reasons.push('Enough stock for the quantity'); }
+  if (cat && inCat.length) { score += 40; reasons.push('Same category'); }
+  if (brand && products.some((p) => String(p.brand || '').toLowerCase().trim() === brand)) { score += 20; reasons.push(`You sell ${reqDoc.brand}`); }
+  const hits = {}; let matched = 0;
+  for (const p of products) {
+    const name = words(`${p.name} ${p.brand || ''}`);
+    const hit = keys.find((k) => name.includes(k));
+    if (hit) { matched += 1; hits[hit] = (hits[hit] || 0) + 1; }
+  }
+  if (matched) {
+    const top = Object.entries(hits).sort((a, b) => b[1] - a[1])[0][0];
+    score += Math.min(25, 10 + matched * 5);
+    reasons.push(`${matched} of your products match '${top}'`);
+  }
+  if (inCat.some((p) => p.stock > 0)) { score += 15; reasons.push('In stock in this category'); }
   return { score, reasons };
+}
+
+async function notifyMatchingSellers(request) {
+  const keywords = await requestKeywords(request);
+  await BuyerRequest.updateOne({ _id: request._id }, { matching: { keywords, scoredAt: new Date() } });
+  const brand = request.brand ? new RegExp(`^${escapeRegex(request.brand.trim())}$`, 'i') : null;
+  const or = [];
+  if (request.category) or.push({ category: request.category });
+  if (brand) or.push({ brand });
+  if (keywords.length) or.push({ $text: { $search: keywords.join(' ') } });
+  if (!or.length) return;
+  // $text cannot sit inside $or with other clauses without its own index use, so query in parts.
+  const parts = await Promise.all(or.map((c) => Product.find({ ...c, status: 'active' }).select('seller name brand category stock').limit(500).lean()));
+  const bySeller = {};
+  for (const p of parts.flat()) (bySeller[String(p.seller)] ||= new Map()).set(String(p._id), p);
+  const ids = Object.keys(bySeller);
+  if (!ids.length) return;
+  const suspended = new Set((await User.find({ _id: { $in: ids }, status: 'suspended' }).distinct('_id')).map(String));
+  const ratings = await sellerRatings(ids.map((id) => new mongoose.Types.ObjectId(id)));
+  const doc = { ...request.toObject(), matching: { keywords } };
+  const ranked = ids.filter((id) => !suspended.has(id)).map((id) => {
+    const m = matchRequest(doc, [...bySeller[id].values()]);
+    const rating = ratings[id]?.count ? ratings[id].avg : 3;
+    return { id, base: m.score, score: m.score + Math.round((rating / 5) * 10) };
+  }).filter((x) => x.base >= 35).sort((a, b) => b.score - a.score).slice(0, 50);
+  await Promise.all(ranked.map((x) => notify(x.id, 'new_request', `New buyer request: ${request.title}`, `/seller/requests/${request._id}`)));
 }
 
 // ---- Seller / supplier feed ----
@@ -120,8 +154,8 @@ r.get('/feed', allow('seller', 'supplier', 'buyer'), wrap(async (req, res) => {
     BuyerRequest.find(filter).select('-statusHistory').populate('category', 'name').sort('-createdAt').skip(bestSort ? 0 : skip).limit(bestSort ? 200 : limit).lean(),
     BuyerRequest.countDocuments(filter),
   ]);
-  if (role === 'seller') items = items.map((i) => ({ ...i, match: matchRequest(i, myProducts) }));
-  if (bestSort) { total = Math.min(total, items.length); items = items.sort((a, b) => b.match.score - a.match.score).slice(skip, skip + limit); }
+  if (role === 'seller') items = items.map((i) => { const m = matchRequest(i, myProducts); return { ...i, matchScore: m.score, matchReasons: m.reasons, matchFactors: MATCH_FACTORS }; });
+  if (bestSort) { total = Math.min(total, items.length); items = items.sort((a, b) => b.matchScore - a.matchScore).slice(skip, skip + limit); }
   const ids = items.map((i) => i._id);
   const counts = await Offer.aggregate([{ $match: { request: { $in: ids }, status: 'pending' } }, { $group: { _id: '$request', n: { $sum: 1 } } }]);
   const offerCount = Object.fromEntries(counts.map((c) => [String(c._id), c.n]));

@@ -30,6 +30,58 @@ export async function completeChat(config, system, messages, signal, { fast = fa
   return text;
 }
 
+// One tool-use turn. `messages` use the OpenAI shape: {role:'user'|'assistant'|'tool', content, tool_calls?, tool_call_id?}.
+// tools: [{ name, description, parameters (JSON schema) }]. Returns { text, toolCalls: [{ id, name, args }], message }
+// where `message` is the assistant turn to append before the tool results.
+export async function chatWithTools(config, system, messages, tools, signal) {
+  if (config.provider === 'anthropic') {
+    const client = new Anthropic({ apiKey: config.key, maxRetries: 0, timeout: config.timeout });
+    const converted = [];
+    for (const m of messages) {
+      if (m.role === 'tool') {
+        const block = { type: 'tool_result', tool_use_id: m.tool_call_id, content: m.content };
+        const last = converted.at(-1);
+        if (last?.role === 'user' && Array.isArray(last.content) && last.content[0]?.type === 'tool_result') last.content.push(block);
+        else converted.push({ role: 'user', content: [block] });
+      } else if (m.role === 'assistant' && m.raw) converted.push({ role: 'assistant', content: m.raw });
+      else converted.push({ role: m.role, content: m.content });
+    }
+    const result = await client.messages.create({
+      model: config.model, max_tokens: AI_LIMITS.output, system, messages: converted,
+      tools: tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters })),
+    }, { signal });
+    if (result.stop_reason === 'refusal') throw new Error('AI reply unusable');
+    const text = result.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+    const toolCalls = result.content.filter((b) => b.type === 'tool_use').map((b) => ({ id: b.id, name: b.name, args: b.input || {} }));
+    // The raw blocks are replayed unchanged on the next round.
+    return { text, toolCalls, message: { role: 'assistant', content: text, raw: result.content } };
+  }
+  const headers = { 'Content-Type': 'application/json' };
+  if (config.key) headers.Authorization = `Bearer ${config.key}`;
+  if (config.provider === 'openrouter') headers['X-Title'] = 'REQORA';
+  const response = await fetch(`${config.url}/chat/completions`, {
+    method: 'POST', signal, redirect: 'error', headers,
+    body: JSON.stringify({
+      model: config.model, stream: false,
+      messages: [{ role: 'system', content: system }, ...messages.map(({ raw, ...m }) => m)],
+      tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } })),
+      tool_choice: 'auto',
+      ...(config.provider === 'openai' ? { max_completion_tokens: AI_LIMITS.output } : { max_tokens: AI_LIMITS.output }),
+    }),
+  });
+  if (!response.ok) throw new Error('AI provider unavailable');
+  const msg = (await response.json()).choices?.[0]?.message;
+  if (!msg) throw new Error('Empty AI response');
+  const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls : [];
+  const toolCalls = calls.map((c, i) => {
+    let args = {};
+    try { args = typeof c.function?.arguments === 'string' ? JSON.parse(c.function.arguments || '{}') : (c.function?.arguments || {}); } catch { args = {}; }
+    return { id: c.id || `call_${i}`, name: c.function?.name, args };
+  });
+  const text = typeof msg.content === 'string' ? msg.content : '';
+  return { text, toolCalls, message: { role: 'assistant', content: text, ...(calls.length && { tool_calls: calls.map((c, i) => ({ ...c, id: c.id || `call_${i}`, type: 'function' })) }) } };
+}
+
 // Pulls the first JSON object out of a reply (models sometimes wrap it in ``` fences or add a sentence).
 export function parseJSON(text) {
   const start = text.indexOf('{'); const end = text.lastIndexOf('}');

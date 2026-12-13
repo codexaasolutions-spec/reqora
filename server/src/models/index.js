@@ -84,6 +84,8 @@ const requestSchema = new Schema({
     seller: oid('User'), note: String, at: Date, auto: Boolean,
   },
   expiresAt: Date,
+  // Normalised keywords used for seller matching (AI-normalised when configured, otherwise raw words).
+  matching: { keywords: [String], scoredAt: Date },
   // Group buying: other buyers who join with their own quantity; each places and pays for their own order.
   participants: [new Schema({ buyer: oid('User'), quantity: { type: Number, min: 1 }, at: { type: Date, default: Date.now }, order: oid('Order') }, { _id: false })],
   savedBy: [oid('User')],

@@ -16,9 +16,9 @@ export default function RequestCard({ request: r, to, sourcing = false }) {
       </div>
       <p className="mt-3 line-clamp-2 text-sm leading-relaxed text-slate">{r.description}</p>
       {sourcing && r.escalation?.note && <p className="mt-3 line-clamp-2 border-l-2 border-brass pl-3 text-xs text-brass-dark">Seller note: {r.escalation.note}</p>}
-      {r.match?.reasons?.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5" aria-label={`Match ${r.match.score} out of 100`}>
-        <span className="rounded-full bg-ai px-2 py-0.5 text-[10.5px] font-semibold text-white" title="40 category · 25 brand · 20 similar listing · 15 stock">Match {r.match.score}/100</span>
-        {r.match.reasons.map((x) => <span key={x} className="rounded-full bg-ai-light px-2 py-0.5 text-[10.5px] font-medium text-ai-dark">{x}</span>)}
+      {r.matchReasons?.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">
+        <span className="rounded-full bg-ai px-2 py-0.5 text-[10.5px] font-semibold text-white" title={`${r.matchFactors || ''}. Your score: ${r.matchScore}/100`}>Match score {r.matchScore}%</span>
+        {r.matchReasons.map((x) => <span key={x} className="rounded-full bg-ai-light px-2 py-0.5 text-[10.5px] font-medium text-ai-dark">{x}</span>)}
       </div>}
       <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate">
         <span className="inline-flex items-center gap-1.5"><Package size={13} /> Quantity {r.quantity}</span>
