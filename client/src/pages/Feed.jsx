@@ -21,7 +21,7 @@ export default function Feed() {
         <div className="relative flex-1"><Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" /><input className="input border-transparent bg-transparent pl-10 hover:border-transparent focus:bg-ivory-50" placeholder={sup ? 'Search opportunities' : 'Search buyer requests'} aria-label="Search" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
         <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
           {[{ _id: '', name: 'All' }, ...(cats.data?.items || [])].map((c) => (
-            <button key={c._id} onClick={() => { setCategory(c._id); setPage(1); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${category === c._id ? 'bg-cobalt text-white' : 'text-slate hover:bg-ivory-200'}`}>{c.name}</button>))}
+            <button key={c._id} onClick={() => { setCategory(c._id); setPage(1); }} className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12.5px] font-semibold transition ${category === c._id ? 'bg-cobalt text-white' : 'text-slate hover:bg-ivory-200'}`}>{c.path || c.name}</button>))}
         </div>
         {!sup && <select className="input w-auto shrink-0 py-2 text-sm" aria-label="Sort requests" value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}><option value="newest">Newest</option><option value="best">Best match</option></select>}
       </div>

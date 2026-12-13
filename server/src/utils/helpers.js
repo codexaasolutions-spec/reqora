@@ -1,5 +1,6 @@
 import { Notification, AuditLog, User } from '../models/index.js';
 import { emitTo } from './realtime.js';
+import { sendEmail } from './email.js';
 
 export class ApiError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -31,7 +32,7 @@ export const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 // Notification type -> preference category (see User.notifyPrefs). Types not listed are always delivered.
 export const NOTIFY_CATEGORY = {
-  new_request: 'requests', request: 'requests', request_cancelled: 'requests', escalated: 'requests', sourcing_request: 'requests',
+  new_request: 'requests', request: 'requests', request_alert: 'requests', request_cancelled: 'requests', escalated: 'requests', sourcing_request: 'requests',
   new_offer: 'offers', offer_accepted: 'offers', offer_rejected: 'offers', sourcing_offer: 'offers', sourcing_accepted: 'offers', sourcing_rejected: 'offers', sourcing_update: 'offers',
   order_update: 'orders', payment_update: 'orders', new_order: 'orders', dispute: 'orders', review: 'orders', payout: 'orders',
   message: 'messages',
@@ -39,12 +40,14 @@ export const NOTIFY_CATEGORY = {
 export async function notify(user, type, message, link) {
   try {
     const cat = NOTIFY_CATEGORY[type];
-    if (cat) {
-      const u = await User.findById(user).select('notifyPrefs').lean();
-      if (u?.notifyPrefs?.[cat] === false) return;
-    }
+    const u = await User.findById(user).select('notifyPrefs email').lean();
+    if (cat && u?.notifyPrefs?.[cat] === false) return;
     const n = await Notification.create({ user, type, message, link });
     emitTo(user, 'notification', { _id: n._id, type, message, link });
+    // Email copy (when admin has set up email and the user has not turned it off). Chat messages stay in-app only.
+    if (type !== 'message' && u?.email && u.notifyPrefs?.email !== false) {
+      sendEmail(u.email, `REQORA: ${message.slice(0, 90)}`, message, link).catch(() => {});
+    }
   } catch (e) { console.error('notify failed', e.message); }
 }
 export async function audit(actor, action, target, meta) {

@@ -228,12 +228,12 @@ export function Profile() {
   const { user, setUser } = useAuth(); const toast = useToast();
   const [f, setF] = useState({ name: user.name, phone: user.phone || '', address: user.address || '', city: user.city || '', businessName: user.businessName || '', businessDescription: user.businessDescription || '' });
   const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
-  const [prefs, setPrefs] = useState({ requests: true, offers: true, orders: true, messages: true, ...(user.notifyPrefs || {}) });
+  const [prefs, setPrefs] = useState({ requests: true, offers: true, orders: true, messages: true, email: true, ...(user.notifyPrefs || {}) });
   const togglePref = async (k) => {
     const next = { ...prefs, [k]: !prefs[k] }; setPrefs(next);
     try { const { data } = await api.patch('/auth/me', { notifyPrefs: next }); setUser(data.user); toast('Notification preferences saved'); } catch (x) { setPrefs(prefs); toast(errMsg(x), 'error'); }
   };
-  const PREFS = [['requests', 'Requests', 'New matching requests, escalations, expiry'], ['offers', 'Offers', 'New, accepted and declined offers'], ['orders', 'Orders & payments', 'Order status, payments, disputes, reviews'], ['messages', 'Messages', 'New chat messages']];
+  const PREFS = [['requests', 'Requests', 'New matching requests, escalations, expiry'], ['offers', 'Offers', 'New, accepted and declined offers'], ['orders', 'Orders & payments', 'Order status, payments, disputes, reviews'], ['messages', 'Messages', 'New chat messages'], ['email', 'Email copies', 'Also email me important notifications (not chat messages)']];
   const biz = user.role === 'seller' || user.role === 'supplier';
   const save = async (e) => { e.preventDefault(); try { const { data } = await api.patch('/auth/me', f); setUser(data.user); toast('Profile saved'); } catch (x) { toast(errMsg(x), 'error'); } };
   const change = async (e) => { e.preventDefault(); try { await api.post('/auth/change-password', pw); setPw({ currentPassword: '', newPassword: '' }); toast('Password updated'); } catch (x) { toast(errMsg(x), 'error'); } };

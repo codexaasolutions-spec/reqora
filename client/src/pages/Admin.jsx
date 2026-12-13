@@ -96,30 +96,31 @@ export function AdminProducts() {
 export function AdminCategories() {
   const toast = useToast();
   const d = useFetch('/admin/categories');
-  const [name, setName] = useState(''); const [edit, setEdit] = useState(null); const [del, setDel] = useState(null);
-  const add = async (e) => { e.preventDefault(); try { await api.post('/admin/categories', { name }); setName(''); toast('Category added'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
-  const save = async () => { try { await api.patch(`/admin/categories/${edit._id}`, { name: edit.name }); setEdit(null); toast('Category renamed'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const [name, setName] = useState(''); const [parent, setParent] = useState(''); const [edit, setEdit] = useState(null); const [del, setDel] = useState(null);
+  const tops = (d.data?.items || []).filter((c) => !c.parent);
+  const add = async (e) => { e.preventDefault(); try { await api.post('/admin/categories', { name, parent: parent || undefined }); setName(''); setParent(''); toast('Category added'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
+  const save = async () => { try { await api.patch(`/admin/categories/${edit._id}`, { name: edit.name, parent: edit.parent || '' }); setEdit(null); toast('Category saved'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   const toggle = async (c) => { try { await api.patch(`/admin/categories/${c._id}`, { active: !c.active }); d.reload(); } catch (x) { toast(errMsg(x), 'error'); } };
   const remove = async () => { try { await api.delete(`/admin/categories/${del._id}`); toast('Category deleted'); } catch (x) { toast(errMsg(x), 'error'); } setDel(null); d.reload(); };
   return (
     <>
       <PageHeader eyebrow="Marketplace" title="Categories" subtitle="The taxonomy buyers browse and sellers list under." />
-      <form onSubmit={add} className="mb-6 flex max-w-xl gap-2 rounded-2xl border border-line bg-surface p-2 "><input className="input border-transparent bg-transparent hover:border-transparent" required placeholder="New category name" aria-label="New category name" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn-primary"><Plus size={15} /> Add</button></form>
+      <form onSubmit={add} className="mb-6 flex max-w-xl gap-2 rounded-2xl border border-line bg-surface p-2 "><input className="input border-transparent bg-transparent hover:border-transparent" required placeholder="New category name" aria-label="New category name" value={name} onChange={(e) => setName(e.target.value)} /><select className="input w-48 border-transparent bg-transparent" aria-label="Parent category" value={parent} onChange={(e) => setParent(e.target.value)}><option value="">Top-level</option>{tops.map((c) => <option key={c._id} value={c._id}>Under {c.name}</option>)}</select><button className="btn-primary"><Plus size={15} /> Add</button></form>
       <State f={d} empty={d.data && !d.data.items.length && <Empty title="No categories" hint="Add one above." />}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {d.data?.items.map((c, i) => (
             <div key={c._id} className={`rounded-xl border bg-surface p-5  transition ${c.active ? 'border-line' : 'border-dashed border-line-strong opacity-70'}`}>
               <div className="flex items-start justify-between"><span className="tnum text-[11px] text-ink-faint">{String(i + 1).padStart(2, '0')}</span><Badge status={c.active ? 'active' : 'archived'}>{c.active ? 'Active' : 'Inactive'}</Badge></div>
-              <p className="mt-4 font-serif text-[28px] leading-tight text-heading">{c.name}</p>
+              <p className="mt-4 font-serif text-[28px] leading-tight text-heading">{c.name}</p>{c.parentName && <p className="mt-1 text-xs text-slate">Subcategory of {c.parentName}</p>}
               <div className="mt-5 flex gap-1.5 border-t border-line pt-4">
-                <button className="btn-secondary btn-sm" onClick={() => setEdit({ ...c })}><Pencil size={13} /> Rename</button>
+                <button className="btn-secondary btn-sm" onClick={() => setEdit({ ...c })}><Pencil size={13} /> Edit</button>
                 <button className="btn-secondary btn-sm" onClick={() => toggle(c)}><Power size={13} /> {c.active ? 'Deactivate' : 'Activate'}</button>
                 <button className="btn-danger btn-sm ml-auto" onClick={() => setDel(c)} aria-label={`Delete ${c.name}`}><Trash2 size={13} /></button>
               </div>
             </div>))}
         </div>
       </State>
-      {edit && <Modal title="Rename category" onClose={() => setEdit(null)}><Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field><div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" onClick={save}>Save</button></div></Modal>}
+      {edit && <Modal title="Edit category" onClose={() => setEdit(null)}><Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field><div className="mt-4"><Field label="Parent" hint="Subcategories are one level deep."><select className="input" value={edit.parent || ''} onChange={(e) => setEdit({ ...edit, parent: e.target.value })}><option value="">Top-level</option>{tops.filter((c) => c._id !== edit._id).map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></Field></div><div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" onClick={save}>Save</button></div></Modal>}
       {del && <Confirm danger title="Delete category" message={`Delete "${del.name}"? Categories in use cannot be deleted; deactivate them instead.`} confirmLabel="Delete" onClose={() => setDel(null)} onConfirm={remove} />}
     </>
   );
@@ -248,6 +249,83 @@ function AISettings() {
   );
 }
 
+function EmailSettings() {
+  const toast = useToast();
+  const d = useFetch('/admin/email');
+  const [f, setF] = useState(null); const [pass, setPass] = useState(''); const [busy, setBusy] = useState(''); const [test, setTest] = useState(null);
+  useEffect(() => { if (d.data) { setF(d.data.email); setPass(''); } }, [d.data]);
+  if (!f) return null;
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const body = () => ({ ...f, port: Number(f.port) || 587, password: pass });
+  const save = async () => { setBusy('save'); setTest(null); try { await api.put('/admin/email', body()); toast('Email settings saved'); d.reload(); } catch (e) { toast(errMsg(e), 'error'); } finally { setBusy(''); } };
+  const runTest = async () => { setBusy('test'); setTest(null); try { const { data } = await api.post('/admin/email/test', body(), { timeout: 40000 }); setTest(data); } catch (e) { setTest({ ok: false, message: errMsg(e) }); } finally { setBusy(''); } };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); save(); }} className="mt-8 max-w-3xl">
+      <Section title="Email notifications">
+        <p className="-mt-1 mb-4 text-sm text-slate">Sends a copy of important notifications (offers, orders, request alerts) by email through any SMTP server. For Gmail use smtp.gmail.com, port 587 and an app password. Users can turn emails off in their settings.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="SMTP host"><input className="input" value={f.host} onChange={set('host')} placeholder="smtp.gmail.com" /></Field>
+          <Field label="Port"><input className="input" type="number" value={f.port} onChange={set('port')} /></Field>
+          <Field label="Username"><input className="input" autoComplete="off" value={f.user} onChange={set('user')} placeholder="you@example.com" /></Field>
+          <Field label="Password" hint={f.hasPassword ? 'Saved. Leave blank to keep it.' : 'For Gmail, an app password.'}><input className="input" type="password" autoComplete="new-password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder={f.hasPassword ? '••••••••' : ''} /></Field>
+          <Field label="From address"><input className="input" value={f.from} onChange={set('from')} placeholder="REQORA <you@example.com>" /></Field>
+          <Field label="Site URL" hint="Used for links in emails"><input className="input" value={f.siteUrl} onChange={set('siteUrl')} placeholder="https://reqora-production.up.railway.app" /></Field>
+        </div>
+        <div className="mt-5 flex flex-wrap gap-5">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.secure} onChange={set('secure')} /> Use SSL (port 465)</label>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={f.enabled} onChange={set('enabled')} /> Email notifications on</label>
+        </div>
+        {test && <p role="status" className={`mt-4 rounded-lg px-3 py-2 text-sm ${test.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}`}>{test.ok ? '✓ ' : '✕ '}{test.message}</p>}
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" className="btn-secondary" disabled={!!busy || !f.host} onClick={runTest}>{busy === 'test' ? 'Sending…' : 'Send test email to me'}</button>
+          <button className="btn-primary px-6" disabled={!!busy}>{busy === 'save' ? 'Saving…' : 'Save email settings'}</button>
+        </div>
+      </Section>
+    </form>
+  );
+}
+
+export function AdminHelp() {
+  const toast = useToast();
+  const d = useFetch('/admin/help-articles');
+  const [edit, setEdit] = useState(null); const [del, setDel] = useState(null);
+  const save = async () => {
+    try { if (edit._id) await api.put(`/admin/help-articles/${edit._id}`, edit); else await api.post('/admin/help-articles', edit); setEdit(null); toast('Article saved'); d.reload(); } catch (x) { toast(errMsg(x), 'error'); }
+  };
+  const remove = async () => { try { await api.delete(`/admin/help-articles/${del._id}`); toast('Article deleted'); } catch (x) { toast(errMsg(x), 'error'); } setDel(null); d.reload(); };
+  return (
+    <>
+      <PageHeader eyebrow="Assistant" title="Help articles" subtitle="FAQs and policies the REQORA Assistant searches before answering questions about how the site works." action={<button className="btn-primary" onClick={() => setEdit({ title: '', body: '', kind: 'faq', tags: '', active: true })}><Plus size={15} /> New article</button>} />
+      <State f={d} empty={d.data && !d.data.items.length && <Empty title="No articles" hint="Add one above." />}>
+        <div className="grid gap-4 md:grid-cols-2">
+          {d.data?.items.map((a) => (
+            <div key={a._id} className={`rounded-xl border bg-surface p-5 ${a.active ? 'border-line' : 'border-dashed border-line-strong opacity-70'}`}>
+              <div className="flex items-start justify-between gap-2"><p className="font-semibold text-heading">{a.title}</p><Badge status={a.active ? 'active' : 'archived'}>{a.kind === 'policy' ? 'Policy' : 'FAQ'}</Badge></div>
+              <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-slate">{a.body}</p>
+              <div className="mt-4 flex gap-1.5 border-t border-line pt-3">
+                <button className="btn-secondary btn-sm" onClick={() => setEdit({ ...a, tags: (a.tags || []).join(', ') })}><Pencil size={13} /> Edit</button>
+                <button className="btn-danger btn-sm ml-auto" onClick={() => setDel(a)} aria-label={`Delete ${a.title}`}><Trash2 size={13} /></button>
+              </div>
+            </div>))}
+        </div>
+      </State>
+      {edit && <Modal title={edit._id ? 'Edit article' : 'New article'} onClose={() => setEdit(null)}>
+        <div className="space-y-4">
+          <Field label="Title"><input className="input" maxLength={200} value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
+          <Field label="Answer"><textarea dir="auto" className="input" rows={7} maxLength={4000} value={edit.body} onChange={(e) => setEdit({ ...edit, body: e.target.value })} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Type"><select className="input" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}><option value="faq">FAQ</option><option value="policy">Policy</option></select></Field>
+            <Field label="Keywords" hint="Comma separated"><input className="input" value={edit.tags} onChange={(e) => setEdit({ ...edit, tags: e.target.value })} /></Field>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-heading"><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (the assistant can use it)</label>
+        </div>
+        <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setEdit(null)}>Cancel</button><button className="btn-primary" disabled={!edit.title.trim() || !edit.body.trim()} onClick={save}>Save</button></div>
+      </Modal>}
+      {del && <Confirm danger title="Delete article" message={`Delete "${del.title}"?`} confirmLabel="Delete" onClose={() => setDel(null)} onConfirm={remove} />}
+    </>
+  );
+}
+
 export function AdminSettings() {
   const toast = useToast();
   const d = useFetch('/admin/settings'); const [f, setF] = useState(null);
@@ -298,6 +376,7 @@ export function AdminSettings() {
         </form>)}
         {ask && <Confirm title="Save platform settings?" message="Changes apply to the whole marketplace immediately: commission, delivery fees, request expiry and escalation timing." confirmLabel="Save" onClose={() => setAsk(false)} onConfirm={() => save()} />}
       <AISettings />
+      <EmailSettings />
       </State>
     </>
   );

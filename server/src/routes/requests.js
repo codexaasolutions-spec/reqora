@@ -7,6 +7,8 @@ import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex, notify, pushHistory } from '../utils/helpers.js';
 import { requestKeywords, words } from '../utils/extract.js';
+import { sellerReliability, offerRelevance } from '../utils/reliability.js';
+import { categoryFilter } from '../utils/categories.js';
 
 const r = Router();
 r.use(protect);
@@ -144,7 +146,7 @@ r.get('/feed', allow('seller', 'supplier', 'buyer'), wrap(async (req, res) => {
     if (req.query.saved === 'true') { delete filter.status; filter.savedBy = req.user._id; }
     if (req.query.joined === 'true') { delete filter.status; filter['participants.buyer'] = req.user._id; }
   }
-  if (req.query.category) filter.category = req.query.category;
+  if (req.query.category) filter.category = await categoryFilter(req.query.category);
   if (req.query.q) filter.$or = ['title', 'description'].map((f) => ({ [f]: new RegExp(escapeRegex(req.query.q), 'i') }));
   const bestSort = role === 'seller' && req.query.sort === 'best';
   const myProducts = role === 'seller' ? await Product.find({ seller: req.user._id, status: 'active' }).select('name brand category stock').limit(300).lean() : [];
@@ -236,6 +238,16 @@ r.post('/:id/cancel', allow('buyer'), wrap(async (req, res) => {
   res.json({ request: doc });
 }));
 
+// Buyer: alert me when a matching product is listed (own open request).
+r.post('/:id/alert', allow('buyer'), wrap(async (req, res) => {
+  const doc = await BuyerRequest.findOne({ _id: req.params.id, buyer: req.user._id });
+  if (!doc) throw new ApiError(404, 'Request not found');
+  const on = req.body.on !== false;
+  if (on && !['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'].includes(doc.status)) throw new ApiError(409, 'Alerts can only be turned on for open requests');
+  doc.alert = on; await doc.save();
+  res.json({ alert: doc.alert });
+}));
+
 // ---- Offers on a request ----
 r.get('/:id/offers', wrap(async (req, res) => {
   const doc = await BuyerRequest.findById(req.params.id).lean();
@@ -245,9 +257,10 @@ r.get('/:id/offers', wrap(async (req, res) => {
   if (req.user.role === 'seller') filter.seller = req.user._id;      // sellers only see their own offer
   else if (!isOwner && req.user.role !== 'admin') throw new ApiError(403, 'You do not have access to these offers');
   const offers = await Offer.find(filter).populate('seller', 'businessName name city')
-    .populate('product', 'name image stock condition').sort('price').lean();
-  const ratings = await sellerRatings(offers.map((o) => o.seller?._id).filter(Boolean));
-  res.json({ items: offers.map((o) => ({ ...o, sellerRating: ratings[sid(o.seller)] || { avg: 0, count: 0 } })) });
+    .populate('product', 'name image stock condition brand').sort('price').lean();
+  const sellerIds = offers.map((o) => o.seller?._id).filter(Boolean);
+  const [ratings, reliability] = await Promise.all([sellerRatings(sellerIds), sellerReliability(sellerIds)]);
+  res.json({ items: offers.map((o) => ({ ...o, sellerRating: ratings[sid(o.seller)] || { avg: 0, count: 0 }, sellerReliability: reliability[sid(o.seller)] || null, ...offerRelevance(doc, o) })) });
 }));
 
 r.post('/:id/offers', allow('seller'), wrap(async (req, res) => {

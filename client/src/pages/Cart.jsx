@@ -83,6 +83,7 @@ const METHOD_NAME = { cod: 'Cash on delivery', jazzcash: 'JazzCash', easypaisa: 
 export function Checkout() {
   const { items, clear } = useCart(); const tr = useT(); const { user } = useAuth(); const toast = useToast(); const loc = useLocation(); const nav = useNavigate();
   const t = useTotals(items);
+  const [city, setCity] = useState(user?.city || '');
   const [address, setAddress] = useState(user?.address ? `${user.address}${user.city ? `, ${user.city}` : ''}` : '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [method, setMethod] = useState('cod'); const [busy, setBusy] = useState(false); const [done, setDone] = useState(null);
@@ -105,9 +106,10 @@ export function Checkout() {
 
   const place = async () => {
     if (!address.trim()) return toast('Enter a delivery address', 'error');
+    if (!city.trim()) return toast('Enter your delivery city', 'error');
     setBusy(true);
     try {
-      const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity, variant: i.variant || {} })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method });
+      const { data } = await api.post('/orders/checkout', { items: items.map((i) => ({ product: i.product, quantity: i.quantity, variant: i.variant || {} })), shippingAddress: `${address.trim()}${phone.trim() ? `\nPhone: ${phone.trim()}` : ''}`, paymentMethod: method, city: city.trim() });
       clear();
       if (method !== 'cod') nav(`/pay?orders=${data.orders.map((o) => o._id).join(',')}`);
       else { setDone(data.orders); window.scrollTo(0, 0); }
@@ -122,6 +124,7 @@ export function Checkout() {
             <h2 className="mb-4 flex items-center gap-2 text-[15px] font-semibold"><span className="tnum grid h-6 w-6 place-items-center rounded-full bg-cobalt-50 text-xs text-cobalt">1</span><MapPin size={15} /> Delivery address</h2>
             <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
               <Field label="Full address"><textarea className="input" rows={3} required value={address} onChange={(e) => setAddress(e.target.value)} placeholder="House, street, area, city" /></Field>
+              <Field label="City" hint="Some sellers deliver only to certain cities"><input className="input" required value={city} onChange={(e) => setCity(e.target.value)} placeholder="e.g. Sahiwal" /></Field>
               <Field label="Phone"><input className="input" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="03xx xxxxxxx" /></Field>
             </div>
           </section>

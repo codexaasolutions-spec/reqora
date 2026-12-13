@@ -21,7 +21,7 @@ const MyRequests = named(buyer, 'MyRequests'); const CreateRequest = named(buyer
 const SellerProducts = named(seller, 'SellerProducts'); const SellerOffers = named(seller, 'SellerOffers'); const Escalations = named(seller, 'Escalations');
 const SupplierOffers = named(() => import('./pages/Supplier'), 'SupplierOffers');
 const AdminUsers = named(admin, 'AdminUsers'); const AdminProducts = named(admin, 'AdminProducts'); const AdminCategories = named(admin, 'AdminCategories');
-const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(admin, 'AdminOffers'); const AdminSettings = named(admin, 'AdminSettings');
+const AdminRequests = named(admin, 'AdminRequests'); const AdminOffers = named(admin, 'AdminOffers'); const AdminSettings = named(admin, 'AdminSettings'); const AdminHelp = named(admin, 'AdminHelp');
 const cartPage = () => import('./pages/Cart'); const Cart = named(cartPage, 'default'); const Checkout = named(cartPage, 'Checkout'); const Pay = named(cartPage, 'Pay');
 const Messages = lazy(() => import('./pages/Messages'));
 const extra = () => import('./pages/Extra');
@@ -123,6 +123,7 @@ export default function App() {
         <Route path="orders/:id" element={<OrderDetail />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="settings" element={<AdminSettings />} />
+        <Route path="help" element={<AdminHelp />} />
         <Route path="disputes" element={<AdminDisputes />} />
         <Route path="flags" element={<AdminFlags />} />
         <Route path="moderation" element={<AdminRequestModeration />} />

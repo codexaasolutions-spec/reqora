@@ -56,7 +56,7 @@ function ProductForm({ product, cats, onDone }) {
         <Field label="Or image URL" hint="Paste an https:// image link (e.g. Cloudinary)"><input className="input" type="url" placeholder="https://res.cloudinary.com/..." value={url} onChange={(e) => { setUrl(e.target.value); setFile(null); setPreview(e.target.value.trim() || (product?.image ? img(product.image) : '')); }} /></Field>
         <Field label="Description"><textarea className="input" rows={3} value={f.description} onChange={set('description')} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Category"><select className="input" required value={f.category} onChange={set('category')}><option value="">Select</option>{cats?.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}</select></Field>
+          <Field label="Category"><select className="input" required value={f.category} onChange={set('category')}><option value="">Select</option>{cats?.map((c) => <option key={c._id} value={c._id}>{c.path || c.name}</option>)}</select></Field>
           <Field label="Brand"><input className="input" value={f.brand} onChange={set('brand')} /></Field>
           <Field label="Price (Rs)"><input className="input" type="number" min="0" step="any" required value={f.price} onChange={set('price')} /></Field>
           <Field label="Stock"><input className="input" type="number" min="0" step="1" required value={f.stock} onChange={set('stock')} /></Field>

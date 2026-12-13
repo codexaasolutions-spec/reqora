@@ -5,6 +5,11 @@ import { ApiError, wrap, required, paging, escapeRegex, notify, audit } from '..
 import { getSettings, SETTING_KEYS } from '../utils/settings.js';
 import { pickImage, removeUpload } from '../middleware/upload.js';
 import { getStoredAI, publicView, validateAIInput, saveAI, configFromStored } from '../utils/ai-settings.js';
+import { withPaths } from '../utils/categories.js';
+import { alertMatchingRequests } from '../utils/alerts.js';
+import { getStoredEmail, publicEmailView, validateEmailInput, saveEmail, testEmail } from '../utils/email.js';
+import { HelpArticle } from '../models/index.js';
+import { ensureHelpArticles } from '../utils/knowledge.js';
 import { getAIConfig } from '../config/ai.js';
 import { completeChat, withAITimeout, listModels } from '../utils/ai-provider.js';
 
@@ -34,10 +39,20 @@ r.patch('/users/:id/status', wrap(async (req, res) => {
 }));
 
 // Categories
-r.get('/categories', wrap(async (_req, res) => res.json({ items: await Category.find().sort('name').lean() })));
+r.get('/categories', wrap(async (_req, res) => res.json({ items: withPaths(await Category.find().lean()) })));
+// Subcategories are one level deep: a parent must be a top-level category.
+async function checkParent(parent, selfId) {
+  if (!parent) return undefined;
+  const p = await Category.findById(parent).lean();
+  if (!p) throw new ApiError(400, 'Parent category not found');
+  if (p.parent) throw new ApiError(400, 'Choose a top-level category as the parent');
+  if (selfId && String(p._id) === String(selfId)) throw new ApiError(400, 'A category cannot be its own parent');
+  if (selfId && await Category.exists({ parent: selfId })) throw new ApiError(400, 'This category has subcategories, so it must stay top-level');
+  return p._id;
+}
 r.post('/categories', wrap(async (req, res) => {
   required(req.body, ['name']);
-  const c = await Category.create({ name: req.body.name, slug: slug(req.body.name), description: req.body.description });
+  const c = await Category.create({ name: req.body.name, slug: slug(req.body.name), description: req.body.description, parent: await checkParent(req.body.parent) });
   await audit(req.user._id, 'category.create', String(c._id));
   res.status(201).json({ category: c });
 }));
@@ -47,11 +62,13 @@ r.patch('/categories/:id', wrap(async (req, res) => {
   if (req.body.name) { c.name = req.body.name; c.slug = slug(req.body.name); }
   if (req.body.description !== undefined) c.description = req.body.description;
   if (req.body.active !== undefined) c.active = !!req.body.active;
+  if (req.body.parent !== undefined) c.parent = req.body.parent ? await checkParent(req.body.parent, c._id) : undefined;
   await c.save();
   res.json({ category: c });
 }));
 r.delete('/categories/:id', wrap(async (req, res) => {
   if (await Product.exists({ category: req.params.id }) || await BuyerRequest.exists({ category: req.params.id })) throw new ApiError(409, 'Category is in use. Deactivate it instead.');
+  if (await Category.exists({ parent: req.params.id })) throw new ApiError(409, 'Delete or move its subcategories first.');
   await Category.deleteOne({ _id: req.params.id });
   res.json({ message: 'Category deleted' });
 }));
@@ -79,7 +96,9 @@ r.patch('/products/:id/approval', wrap(async (req, res) => {
   const { approval, reason } = req.body;
   if (!['approved', 'rejected'].includes(approval)) throw new ApiError(400, 'Approval must be approved or rejected');
   if (approval === 'rejected' && !String(reason || '').trim()) throw new ApiError(400, 'Give a reason for the rejection');
+  const before = await Product.findById(req.params.id).select('approval').lean();
   const p = await Product.findByIdAndUpdate(req.params.id, { approval, rejectionReason: approval === 'rejected' ? reason : undefined }, { new: true });
+  if (p && approval === 'approved' && before?.approval !== 'approved') alertMatchingRequests(p).catch(() => {});
   if (!p) throw new ApiError(404, 'Product not found');
   await audit(req.user._id, 'product.approval', String(p._id), { approval, reason });
   await notify(p.seller, 'product', approval === 'approved' ? `"${p.name}" was approved and is now live` : `"${p.name}" was rejected: ${reason}`, '/seller/products');
@@ -270,6 +289,38 @@ r.post('/ai/models', wrap(async (req, res) => {
     res.json({ ok: false, models: [], message: `${String(e?.message || 'Could not load models').slice(0, 120)}. Check the key and base URL, or type the model name.` });
   }
 }));
+// Email (SMTP) settings for email notifications. The password is write-only and stored encrypted.
+r.get('/email', wrap(async (_req, res) => res.json({ email: publicEmailView(await getStoredEmail()) })));
+r.put('/email', wrap(async (req, res) => {
+  const { value, error } = validateEmailInput(req.body, await getStoredEmail());
+  if (error) throw new ApiError(400, error);
+  await saveEmail(value);
+  await audit(req.user._id, 'email.settings.update', 'email', { enabled: value.enabled, host: value.host });
+  res.json({ email: publicEmailView(value) });
+}));
+r.post('/email/test', wrap(async (req, res) => {
+  const { value, error } = validateEmailInput({ ...req.body, enabled: true }, await getStoredEmail());
+  if (error) throw new ApiError(400, error);
+  try { await testEmail(value, req.user.email); res.json({ ok: true, message: `Test email sent to ${req.user.email}` }); }
+  catch (e) { res.json({ ok: false, message: `${String(e?.message || 'Could not send').slice(0, 160)}` }); }
+}));
+
+// Knowledge base (FAQs and policies) the assistant retrieves from.
+r.get('/help-articles', wrap(async (_req, res) => { await ensureHelpArticles(); res.json({ items: await HelpArticle.find().sort('kind title').lean() }); }));
+const articleFields = (b) => ({ title: String(b.title || '').trim(), body: String(b.body || '').trim(), kind: b.kind === 'policy' ? 'policy' : 'faq', active: b.active !== false, tags: (Array.isArray(b.tags) ? b.tags : String(b.tags || '').split(',')).map((t) => String(t).trim()).filter(Boolean).slice(0, 10) });
+r.post('/help-articles', wrap(async (req, res) => {
+  required(req.body, ['title', 'body']);
+  const a = await HelpArticle.create(articleFields(req.body));
+  await audit(req.user._id, 'help.create', String(a._id));
+  res.status(201).json({ article: a });
+}));
+r.put('/help-articles/:id', wrap(async (req, res) => {
+  required(req.body, ['title', 'body']);
+  const a = await HelpArticle.findByIdAndUpdate(req.params.id, articleFields(req.body), { new: true, runValidators: true });
+  if (!a) throw new ApiError(404, 'Article not found');
+  res.json({ article: a });
+}));
+r.delete('/help-articles/:id', wrap(async (req, res) => { await HelpArticle.deleteOne({ _id: req.params.id }); res.json({ message: 'Deleted' }); }));
 r.get('/audit', wrap(async (_req, res) => res.json({ items: await AuditLog.find().sort('-createdAt').limit(50).populate('actor', 'name').lean() })));
 
 export default r;

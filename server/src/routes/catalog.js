@@ -4,10 +4,13 @@ import { getSettings } from '../utils/settings.js';
 import { protect, allow } from '../middleware/auth.js';
 import { upload, pickImage, removeUpload, GALLERY_MAX } from '../middleware/upload.js';
 import { ApiError, wrap, required, num, pick, paging, escapeRegex } from '../utils/helpers.js';
+import { sellerReliability } from '../utils/reliability.js';
+import { withPaths, categoryFilter } from '../utils/categories.js';
+import { alertMatchingRequests } from '../utils/alerts.js';
 
 const r = Router();
 
-r.get('/categories', wrap(async (_req, res) => res.json({ items: await Category.find({ active: true }).sort('name').lean() })));
+r.get('/categories', wrap(async (_req, res) => res.json({ items: withPaths(await Category.find({ active: true }).lean()) })));
 
 // Public catalog: only active products from non-suspended sellers.
 r.get('/products', wrap(async (req, res) => {
@@ -19,7 +22,7 @@ r.get('/products', wrap(async (req, res) => {
   if (minRating) filter['rating.avg'] = { $gte: Number(minRating) };
   if (condition) filter.condition = condition;
   if (q) filter.$or = ['name', 'description', 'brand'].map((f) => ({ [f]: new RegExp(escapeRegex(q), 'i') }));
-  if (category) filter.category = category;
+  if (category) filter.category = await categoryFilter(category);
   if (minPrice || maxPrice) filter.price = { ...(minPrice && { $gte: Number(minPrice) }), ...(maxPrice && { $lte: Number(maxPrice) }) };
   if (inStock === 'true') filter.stock = { $gt: 0 };
   const sorts = { price_asc: { price: 1 }, price_desc: { price: -1 }, newest: { createdAt: -1 }, rating: { 'rating.avg': -1, 'rating.count': -1 } };
@@ -33,7 +36,7 @@ r.get('/products', wrap(async (req, res) => {
 // Brands that appear in the live catalogue (for the brand filter).
 r.get('/products/brands', wrap(async (req, res) => {
   const f = { status: 'active', approval: { $nin: ['pending', 'rejected'] }, brand: { $nin: [null, ''] } };
-  if (req.query.category) f.category = req.query.category;
+  if (req.query.category) f.category = await categoryFilter(req.query.category);
   res.json({ items: (await Product.distinct('brand', f)).sort((a, b) => a.localeCompare(b)) });
 }));
 
@@ -63,7 +66,7 @@ r.get('/products/visual', wrap(async (_req, res) => {
 }));
 
 r.get('/products/:id', wrap(async (req, res) => {
-  const p = await Product.findOne({ _id: req.params.id, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).populate('category', 'name').populate('seller', 'businessName name city createdAt status').lean();
+  const p = await Product.findOne({ _id: req.params.id, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).populate('category', 'name').populate('seller', 'businessName name city createdAt status store.deliveryCities store.deliveryDays').lean();
   if (!p || p.seller?.status === 'suspended') throw new ApiError(404, 'Product not found');
   const [related, reviews, dist, sellerAgg] = await Promise.all([
     Product.find({ category: p.category?._id, _id: { $ne: p._id }, status: 'active', approval: { $nin: ['pending', 'rejected'] } }).limit(4).lean(),
@@ -74,7 +77,8 @@ r.get('/products/:id', wrap(async (req, res) => {
   const distribution = [5, 4, 3, 2, 1].map((star) => ({ star, count: dist.find((d) => d._id === star)?.n || 0 }));
   const sellerRating = sellerAgg[0] ? { avg: Math.round(sellerAgg[0].avg * 10) / 10, count: sellerAgg[0].count } : { avg: 0, count: 0 };
   // Only the reviewer's first name is shown publicly.
-  res.json({ product: p, related, reviews: reviews.map((x) => ({ ...x, buyer: { name: x.buyer?.name?.split(' ')[0] } })), distribution, sellerRating });
+  const sellerReliabilityInfo = (await sellerReliability([p.seller._id]))[String(p.seller._id)];
+  res.json({ sellerReliability: sellerReliabilityInfo, product: p, related, reviews: reviews.map((x) => ({ ...x, buyer: { name: x.buyer?.name?.split(' ')[0] } })), distribution, sellerRating });
 }));
 
 function productFields(body) {
@@ -105,6 +109,7 @@ r.post('/products', protect, allow('seller'), upload.product(), wrap(async (req,
   if (!(await Category.exists({ _id: req.body.category, active: true }))) throw new ApiError(400, 'Choose a valid category');
   const { requireProductApproval } = await getSettings();
   const p = await Product.create({ ...productFields(req.body), seller: req.user._id, image: pickImage(req), gallery: (req.galleryUrls || []).slice(0, GALLERY_MAX), approval: requireProductApproval ? 'pending' : 'approved' });
+  alertMatchingRequests(p).catch(() => {});
   res.status(201).json({ product: p });
 }));
 

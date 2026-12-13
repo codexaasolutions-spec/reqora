@@ -37,3 +37,7 @@ Free options: Gemini and Groq have free API tiers; OpenRouter has free models; O
 From `server/`, run `node --test tests/assistant.test.js` with a test `JWT_SECRET` and `NODE_ENV=test`. Tests mock provider/database reads and never spend API credits or alter the database. They cover guest access, user isolation, catalogue visibility, rate limits, input limits, language fallback, provider errors and timeout cancellation.
 
 Real provider responses require valid Railway credentials and an available model; mocked tests do not establish live model quality or availability.
+
+## Knowledge base (FAQs and policies)
+
+The assistant has a `search_help` tool. It searches the help articles (FAQs and policies such as returns, exchanges, delivery, disputes, offer ranking and seller reliability) and answers from what it finds, instead of guessing. Default articles are created the first time Admin -> Help articles is opened (or the assistant searches), and admins can edit, add, deactivate or delete them there. Search uses MongoDB text search with a keyword fallback.

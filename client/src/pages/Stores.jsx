@@ -67,7 +67,7 @@ export function Store() {
 // ---------------- Seller: storefront settings ----------------
 export function StorefrontSettings() {
   const { user, setUser } = useAuth(); const toast = useToast();
-  const [f, setF] = useState({ tagline: user.store?.tagline || '', businessDescription: user.businessDescription || '' });
+  const [f, setF] = useState({ tagline: user.store?.tagline || '', businessDescription: user.businessDescription || '', deliveryCities: (user.store?.deliveryCities || []).join(', '), deliveryDays: user.store?.deliveryDays ?? '' });
   const [store, setStore] = useState(user.store || {}); const [busy, setBusy] = useState('');
   const sync = (st) => { setStore(st.store); setUser({ ...user, store: st.store, businessDescription: st.businessDescription }); };
   const save = async (e) => {
@@ -103,6 +103,10 @@ export function StorefrontSettings() {
         <form onSubmit={save} className="panel space-y-4 p-6">
           <Field label="Tagline" hint="One line under your shop name"><input dir="auto" className="input" maxLength={140} value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} placeholder="e.g. Genuine laptops with 6-month warranty" /></Field>
           <Field label="About your shop"><textarea dir="auto" className="input" rows={6} maxLength={1000} value={f.businessDescription} onChange={(e) => setF({ ...f, businessDescription: e.target.value })} /></Field>
+          <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
+            <Field label="Delivery zones" hint="Cities you deliver to, separated by commas. Leave empty to deliver across Pakistan."><input className="input" value={f.deliveryCities} onChange={(e) => setF({ ...f, deliveryCities: e.target.value })} placeholder="e.g. Sahiwal, Okara, Lahore" /></Field>
+            <Field label="Usual delivery (days)"><input className="input" type="number" min={0} max={60} value={f.deliveryDays} onChange={(e) => setF({ ...f, deliveryDays: e.target.value })} placeholder="e.g. 3" /></Field>
+          </div>
           <p className="text-xs text-slate">Your shop name, city and contact details come from your Business profile.</p>
           <div className="flex justify-end"><button className="btn-primary" disabled={busy === 'text'}>{busy === 'text' ? 'Saving...' : 'Save storefront'}</button></div>
         </form>

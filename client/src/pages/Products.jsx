@@ -8,6 +8,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { useT } from '../context/LangContext';
+import Reliability from '../components/Reliability.jsx';
 import { EMPTY_PRODUCT_FILTERS, readProductFilters, writeProductFilters } from '../lib/productFilters';
 
 export const Stars = ({ value = 0, size = 13 }) => (
@@ -86,7 +87,7 @@ export default function Products() {
           {[{ _id: '', name: 'All categories' }, ...(cats.data?.items || [])].map((c) => (
             <button type="button" key={c._id} onClick={() => apply(null, { category: c._id })}
               className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition-colors ${draft.category === c._id ? 'bg-surface-2 font-medium text-heading' : 'text-slate hover:bg-surface hover:text-heading'}`}>
-              {c.name}{draft.category === c._id && <span className="h-1.5 w-1.5 rounded-full bg-cobalt" />}
+              {c.path || c.name}{draft.category === c._id && <span className="h-1.5 w-1.5 rounded-full bg-cobalt" />}
             </button>))}
         </div>
       </div>
@@ -133,7 +134,7 @@ export default function Products() {
           </form>
           <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto lg:hidden">
             {[{ _id: '', name: 'All' }, ...(cats.data?.items || [])].map((c) => (
-              <button key={c._id} onClick={() => apply(null, { category: c._id })} className={`shrink-0 rounded-md border px-3 py-1.5 text-[13px] font-medium transition-colors ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line text-slate hover:text-heading'}`}>{c.name}</button>
+              <button key={c._id} onClick={() => apply(null, { category: c._id })} className={`shrink-0 rounded-md border px-3 py-1.5 text-[13px] font-medium transition-colors ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line text-slate hover:text-heading'}`}>{c.path || c.name}</button>
             ))}
           </div>
         </div>
@@ -294,6 +295,7 @@ export function ProductDetail() {
                 <div className="text-right">
                   <span className="hidden items-center justify-end gap-1 text-xs font-medium text-emerald-700 sm:flex"><ShieldCheck size={14} /> Registered seller</span>
                   <p className="mt-1 text-xs text-slate">{d.data.sellerRating?.count ? <>Seller rating <span className="tnum font-medium text-heading">{d.data.sellerRating.avg}/5</span> ({d.data.sellerRating.count})</> : 'No seller reviews yet'}</p>
+                  <Reliability r={d.data.sellerReliability} />
                 </div>
               </div>
               {(!user || user.role === 'buyer') && <button className="btn-ghost mt-3" onClick={chat}><MessageSquare size={15} /> {tr('Chat with seller')}</button>}
@@ -317,7 +319,7 @@ export function ProductDetail() {
             <section>
               <h2 className="text-2xl">{tr('Delivery & returns')}</h2>
               <ul className="mt-6 space-y-4 text-sm">
-                <li className="flex gap-3"><Truck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Delivery</p><p className="text-slate">Ships from the seller{p.seller?.city ? ` in ${p.seller.city}` : ''}. {fee !== undefined ? <>Delivery fee <span className="tnum font-medium text-heading">{money(fee)}</span> per seller, shown again at checkout.</> : 'The delivery fee is shown at checkout.'}</p></div></li>
+                <li className="flex gap-3"><Truck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Delivery</p><p className="text-slate">Ships from the seller{p.seller?.city ? ` in ${p.seller.city}` : ''}. {p.seller?.store?.deliveryCities?.length ? <>Delivers only to {p.seller.store.deliveryCities.join(', ')}. </> : 'Delivers across Pakistan. '}{p.seller?.store?.deliveryDays ? <>Usually arrives in about {p.seller.store.deliveryDays} days. </> : ''}{fee !== undefined ? <>Delivery fee <span className="tnum font-medium text-heading">{money(fee)}</span> per seller, shown again at checkout.</> : 'The delivery fee is shown at checkout.'}</p></div></li>
                 <li className="flex gap-3"><Wallet size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Payment</p><p className="text-slate">Cash on delivery{testPay ? '. JazzCash, Easypaisa and card run in test mode only.' : '.'}</p></div></li>
                 <li className="flex gap-3"><RotateCcw size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">Returns</p><p dir="auto" className="whitespace-pre-line text-slate">{p.returnPolicy || 'This seller has not set a return policy. Ask in chat before you buy.'}</p></div></li>
                 <li className="flex gap-3"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-ink-faint" /><div><p className="font-medium text-heading">If something goes wrong</p><p className="text-slate">After delivery you can open a dispute from your order and an admin will review it.</p></div></li>

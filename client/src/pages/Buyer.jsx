@@ -147,7 +147,7 @@ export function CreateRequest() {
             <div role="group" aria-label="Category"><span className="label">Category</span>
               <div className="flex flex-wrap gap-2">
                 {[{ _id: '', name: 'Not sure' }, ...(cats.data?.items || [])].map((c) => (
-                  <button type="button" key={c._id} onClick={() => setF({ ...f, category: c._id })} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line bg-pearl text-slate hover:border-line-strong'}`}>{c.name}</button>))}
+                  <button type="button" key={c._id} onClick={() => setF({ ...f, category: c._id })} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition ${f.category === c._id ? 'border-cobalt bg-cobalt text-white' : 'border-line bg-pearl text-slate hover:border-line-strong'}`}>{c.path || c.name}</button>))}
               </div>
             </div>
           </Step>}

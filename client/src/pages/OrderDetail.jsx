@@ -16,7 +16,7 @@ const TRACK_LABEL = { pending: 'Order placed', confirmed: 'Confirmed', processin
 const TRACK_HINT = { pending: 'Waiting for the seller to confirm.', confirmed: 'The seller is preparing your order.', processing: 'Packed and waiting for the courier.', shipped: 'On its way with the courier.', out_for_delivery: 'The courier is bringing it today.', delivered: 'Delivered. Confirm once you have it.', completed: 'You confirmed you received it.' };
 const NEXT_LABEL = { confirmed: 'Confirm order', processing: 'Mark as packed', shipped: 'Mark as shipped', out_for_delivery: 'Mark out for delivery', delivered: 'Mark as delivered' };
 const RETURN_REASONS = ['Damaged or defective', 'Wrong item', 'Not as described', 'Missing parts', 'No longer needed', 'Other'];
-const RETURN_LABEL = { requested: 'Return requested', approved: 'Return approved', rejected: 'Return declined', refunded: 'Returned and refunded' };
+const RETURN_LABEL = { requested: 'Return requested', approved: 'Return approved', rejected: 'Return declined', refunded: 'Returned and refunded', exchanged: 'Exchanged, replacement sent' };
 const stamp = (d) => new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const PAY = { cod: 'Cash on delivery', jazzcash: 'JazzCash', easypaisa: 'Easypaisa', card: 'Card' };
 
@@ -66,7 +66,7 @@ export default function OrderDetail() {
   const startChat = useStartChat();
   const [review, setReview] = useState(null); const [disp, setDisp] = useState(null); const [entry, setEntry] = useState(''); const [entryFile, setEntryFile] = useState(null);
   const [ret, setRet] = useState(null); const [retNote, setRetNote] = useState('');
-  const [confirm, setConfirm] = useState(null); const [busy, setBusy] = useState(false); const [tracking, setTracking] = useState('');
+  const [confirm, setConfirm] = useState(null); const [busy, setBusy] = useState(false); const [tracking, setTracking] = useState(''); const [courier, setCourier] = useState(''); const [trackUrl, setTrackUrl] = useState('');
   const run = async (fn, ok) => { setBusy(true); try { await fn(); toast(ok); setConfirm(null); d.reload(); return true; } catch (x) { toast(errMsg(x), 'error'); return false; } finally { setBusy(false); } };
   const party = fulfiller ? { icon: User, label: 'Buyer', name: o?.buyer?.name, email: o?.buyer?.email, phone: o?.buyer?.phone } : { icon: Store, label: 'Seller', name: o?.seller?.businessName || o?.seller?.name, email: o?.seller?.email, phone: o?.seller?.phone };
   return (
@@ -110,11 +110,14 @@ export default function OrderDetail() {
             </Section>
             {o.returnRequest?.status && (
               <Section title="Return" action={<Badge status={o.returnRequest.status === 'refunded' ? 'refunded' : o.returnRequest.status}>{RETURN_LABEL[o.returnRequest.status]}</Badge>}>
+                <p className="text-sm"><span className="font-medium text-heading">Type:</span> {o.returnRequest.kind === 'exchange' ? 'Exchange (replacement)' : 'Return for refund'}</p>
                 <p className="text-sm"><span className="font-medium text-heading">Reason:</span> {o.returnRequest.reason}</p>
                 {o.returnRequest.details && <p dir="auto" className="mt-1 whitespace-pre-line text-sm text-slate">{o.returnRequest.details}</p>}
                 {o.returnRequest.response && <p dir="auto" className="mt-3 rounded-lg bg-surface-2 p-3 text-sm"><span className="font-medium text-heading">Seller: </span>{o.returnRequest.response}</p>}
                 {user.role === 'buyer' && o.returnRequest.status === 'requested' && <p className="mt-3 text-sm text-slate">Waiting for the seller to reply.</p>}
-                {user.role === 'buyer' && o.returnRequest.status === 'approved' && <p className="mt-3 text-sm text-slate">Send the item back to the seller. Use chat to agree on the courier. Your refund is recorded once the seller receives it.</p>}
+                {user.role === 'buyer' && o.returnRequest.status === 'approved' && o.returnRequest.kind === 'exchange' && <p className="mt-3 text-sm text-slate">Send the item back to the seller. Use chat to agree on the courier. The seller sends a replacement once it arrives.</p>}
+                {o.returnRequest.status === 'exchanged' && <p className="mt-3 text-sm text-emerald-700">The seller sent a replacement.</p>}
+                {user.role === 'buyer' && o.returnRequest.status === 'approved' && o.returnRequest.kind !== 'exchange' && <p className="mt-3 text-sm text-slate">Send the item back to the seller. Use chat to agree on the courier. Your refund is recorded once the seller receives it.</p>}
                 {user.role === 'buyer' && o.returnRequest.status === 'rejected' && <p className="mt-3 text-sm text-slate">If you disagree, use “Report a problem” and an admin will review it.</p>}
                 {o.returnRequest.status === 'refunded' && <p className="mt-3 text-sm text-emerald-700">Refund of <span className="tnum font-semibold">{money(o.returnRequest.refundAmount)}</span> recorded{o.paymentMethod === 'cod' ? ' (paid back outside the platform)' : o.payment?.test ? ' (test mode, no real money moved)' : ''}.</p>}
                 {fulfiller && ['requested', 'approved'].includes(o.returnRequest.status) && (
@@ -123,8 +126,8 @@ export default function OrderDetail() {
                     <div className="flex flex-wrap justify-end gap-2">
                       {o.returnRequest.status === 'requested' ? <>
                         <button className="btn-secondary btn-sm" disabled={busy || !retNote.trim()} onClick={() => run(() => api.patch(`/orders/${id}/return`, { action: 'reject', note: retNote }), 'Return declined').then((ok) => ok && setRetNote(''))}>Decline</button>
-                        <button className="btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.patch(`/orders/${id}/return`, { action: 'approve', note: retNote }), 'Return approved').then((ok) => ok && setRetNote(''))}>Approve return</button>
-                      </> : <button className="btn-primary btn-sm" disabled={busy} onClick={() => setConfirm('refund')}>Item received, record refund</button>}
+                        <button className="btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.patch(`/orders/${id}/return`, { action: 'approve', note: retNote }), 'Request approved').then((ok) => ok && setRetNote(''))}>{o.returnRequest.kind === 'exchange' ? 'Approve exchange' : 'Approve return'}</button>
+                      </> : o.returnRequest.kind === 'exchange' ? <button className="btn-primary btn-sm" disabled={busy} onClick={() => run(() => api.patch(`/orders/${id}/return`, { action: 'exchange', note: retNote }), 'Replacement recorded').then((ok) => ok && setRetNote(''))}>Item received, replacement sent</button> : <button className="btn-primary btn-sm" disabled={busy} onClick={() => setConfirm('refund')}>Item received, record refund</button>}
                     </div>
                   </div>)}
               </Section>)}
@@ -147,6 +150,7 @@ export default function OrderDetail() {
             <div className="grid gap-6 md:grid-cols-2">
               <Section title="Delivery">
                 <p className="flex gap-2 whitespace-pre-line text-sm text-graphite"><MapPin size={16} className="mt-0.5 shrink-0 text-cobalt" />{o.shippingAddress}</p>
+                {(o.courier || o.trackingUrl || o.estimatedDelivery) && <div className="mt-4 space-y-1 rounded-xl border border-line p-3 text-sm">{o.courier && <p><span className="text-slate">Courier:</span> <span className="font-medium text-heading">{o.courier}</span></p>}{o.estimatedDelivery && !['delivered', 'completed', 'cancelled'].includes(o.status) && <p><span className="text-slate">Estimated delivery:</span> <span className="font-medium text-heading">{dateFmt(o.estimatedDelivery)}</span> <span className="text-ink-faint">(estimate)</span></p>}{o.trackingUrl && <a href={o.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-medium text-cobalt hover:underline"><Truck size={14} /> Track parcel</a>}</div>}
                 {o.trackingNote && <div className="mt-4 rounded-xl bg-cobalt-50 p-3 text-sm text-cobalt-700"><p className="flex items-center gap-1.5 font-semibold"><Truck size={14} /> Tracking note</p><p className="mt-1">{o.trackingNote}</p></div>}
               </Section>
               <Section title={party.label}>
@@ -160,7 +164,8 @@ export default function OrderDetail() {
             {fulfiller && !['delivered', 'completed', 'cancelled', 'returned'].includes(o.status) && (
               <div className="panel space-y-3 p-5"><h3 className="text-[15px] text-heading">Manage order</h3>
                 {NEXT[o.status] === 'shipped' || o.status === 'processing' ? <Field label="Tracking note (optional)"><input className="input" value={tracking} onChange={(e) => setTracking(e.target.value)} placeholder="Courier and tracking number" /></Field> : null}
-                {NEXT[o.status] && <button className="btn-primary w-full" disabled={busy} onClick={() => run(() => api.patch(`/orders/${id}/status`, { status: NEXT[o.status], trackingNote: tracking || undefined }), `Order updated: ${TRACK_LABEL[NEXT[o.status]]}`)}>{NEXT_LABEL[NEXT[o.status]]}</button>}
+                {NEXT[o.status] === 'shipped' || o.status === 'processing' ? <div className="grid gap-3 sm:grid-cols-2"><Field label="Courier (optional)"><input className="input" value={courier} onChange={(e) => setCourier(e.target.value)} placeholder="e.g. TCS, Leopards" /></Field><Field label="Tracking link (optional)"><input className="input" type="url" value={trackUrl} onChange={(e) => setTrackUrl(e.target.value)} placeholder="https://..." /></Field></div> : null}
+                {NEXT[o.status] && <button className="btn-primary w-full" disabled={busy} onClick={() => run(() => api.patch(`/orders/${id}/status`, { status: NEXT[o.status], trackingNote: tracking || undefined, courier: courier.trim() || undefined, trackingUrl: trackUrl.trim() || undefined }), `Order updated: ${TRACK_LABEL[NEXT[o.status]]}`)}>{NEXT_LABEL[NEXT[o.status]]}</button>}
                 {!['shipped', 'out_for_delivery'].includes(o.status) && <button className="btn-danger w-full" onClick={() => setConfirm('seller-cancel')}>Cancel order</button>}
               </div>)}
             {fulfiller && !['cancelled', 'returned'].includes(o.status) && (
@@ -169,7 +174,7 @@ export default function OrderDetail() {
             {user.role === 'buyer' && ['pending', 'failed'].includes(o.payment?.status) && o.status !== 'cancelled' && (
               <div className="rounded-xl border border-cobalt/20 bg-cobalt-50/60 p-5"><p className="font-semibold text-heading">{o.payment.status === 'failed' ? 'Payment failed' : 'Payment pending'}</p><p className="mt-1 text-sm text-slate">Complete your {PAY[o.paymentMethod]} payment of {money(o.total)}.</p><Link to={`/pay?orders=${o._id}`} className="btn-primary mt-4 w-full">Pay now</Link></div>)}
             {user.role === 'buyer' && o.status === 'pending' && <button className="btn-danger w-full" onClick={() => setConfirm('buyer-cancel')}>Cancel order</button>}
-            {user.role === 'buyer' && ['delivered', 'completed'].includes(o.status) && !o.returnRequest?.status && <button className="btn-secondary w-full" onClick={() => setRet({ reason: '', details: '' })}><RotateCcw size={15} /> Return or refund</button>}
+            {user.role === 'buyer' && ['delivered', 'completed'].includes(o.status) && !o.returnRequest?.status && <button className="btn-secondary w-full" onClick={() => setRet({ reason: '', details: '', kind: 'return' })}><RotateCcw size={15} /> Return or exchange</button>}
             {user.role === 'buyer' && !dispute && ['shipped', 'out_for_delivery', 'delivered', 'completed', 'returned'].includes(o.status) && <button className="btn-ghost w-full" onClick={() => setDisp({ reason: '', details: '' })}><Scale size={15} /> Report a problem</button>}
             <div className="panel p-5"><h3 className="mb-4 text-[15px] text-heading">Status timeline</h3><Timeline items={o.statusHistory} /></div>
           </aside>
@@ -191,12 +196,13 @@ export default function OrderDetail() {
               <button className="btn-primary" disabled={busy || !disp.reason} onClick={() => run(() => api.post('/disputes', { order: o._id, ...disp }), 'Dispute opened').then((ok) => ok && setDisp(null))}>Open dispute</button></div>
           </Modal>)}
         {ret && (
-          <Modal title="Return or refund" onClose={() => setRet(null)}>
+          <Modal title="Return or exchange" onClose={() => setRet(null)}>
             <p className="mb-4 text-sm text-slate">Returns are accepted within 7 days of delivery. The seller approves the return, you send the item back, and the refund is recorded when it arrives.</p>
+            <div className="mb-4 flex gap-2">{[['return', 'Return for refund'], ['exchange', 'Exchange for a replacement']].map(([v, l]) => <button type="button" key={v} onClick={() => setRet({ ...ret, kind: v })} className={`rounded-full border px-3.5 py-1.5 text-[13px] font-medium ${ret.kind === v ? 'border-cobalt bg-cobalt-50 text-cobalt' : 'border-line text-slate'}`}>{l}</button>)}</div>
             <Field label="Why are you returning it?"><select className="input" value={ret.reason} onChange={(e) => setRet({ ...ret, reason: e.target.value })}><option value="">Choose a reason</option>{RETURN_REASONS.map((x) => <option key={x}>{x}</option>)}</select></Field>
             <div className="mt-4"><Field label="Details (optional)"><textarea dir="auto" className="input" rows={3} value={ret.details} onChange={(e) => setRet({ ...ret, details: e.target.value })} /></Field></div>
             <div className="mt-6 flex justify-end gap-2"><button className="btn-secondary" onClick={() => setRet(null)}>Cancel</button>
-              <button className="btn-primary" disabled={busy || !ret.reason} onClick={() => run(() => api.post(`/orders/${id}/return`, ret), 'Return requested').then((ok) => ok && setRet(null))}>Request return</button></div>
+              <button className="btn-primary" disabled={busy || !ret.reason} onClick={() => run(() => api.post(`/orders/${id}/return`, ret), ret.kind === 'exchange' ? 'Exchange requested' : 'Return requested').then((ok) => ok && setRet(null))}>{ret.kind === 'exchange' ? 'Request exchange' : 'Request return'}</button></div>
           </Modal>)}
         {confirm === 'refund' && <Confirm title="Record refund" message={`This marks the item as received back, records a refund of ${money(o.total)} to the buyer and puts the stock back. Pay the buyer back yourself if they paid in cash.`} confirmLabel="Record refund" busy={busy} onClose={() => setConfirm(null)}
           onConfirm={() => run(() => api.patch(`/orders/${id}/return`, { action: 'refund', note: retNote }), 'Refund recorded').then((ok) => ok && setRetNote(''))} />}

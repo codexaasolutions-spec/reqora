@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { Link, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck, Palette, Image as ImageIcon, MessageSquareWarning } from 'lucide-react';
+import { BookOpen, LayoutDashboard, FilePlus2, FileText, ShoppingBag, Bell, User, Package, Inbox, Tag, Users, Settings, Layers, LogOut, Menu, X, Store, Boxes, ClipboardList, Handshake, ChevronDown, ExternalLink, UserRound, Building2, Factory, CheckCircle2, Search, MessageSquare, ShoppingCart, BarChart3, Wallet, Star, Scale, Flag, ShieldCheck, Palette, Image as ImageIcon, MessageSquareWarning } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useRealtime } from '../lib/realtime';
@@ -59,7 +59,7 @@ const ROLES = {
       ['Command', [['/admin', 'Overview', LayoutDashboard, true]]],
       ['People', [['/admin/users', 'All users', Users, true, ''], ['/admin/users?role=buyer', 'Buyers', UserRound, true, 'role=buyer'], ['/admin/users?role=seller', 'Sellers', Building2, true, 'role=seller'], ['/admin/users?role=supplier', 'Suppliers', Factory, true, 'role=supplier']]],
       ['Verification', [['/admin/users?status=pending', 'Seller & supplier verification', ShieldCheck, true, 'status=pending'], ['/admin/products?approval=pending', 'Product approvals', CheckCircle2, true, 'approval=pending']]],
-      ['Marketplace', [['/admin/products', 'Products', Package, true, ''], ['/admin/categories', 'Categories', Layers], ['/admin/banners', 'Home banners', ImageIcon], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes], ['/admin/payouts', 'Payouts', Wallet]]],
+      ['Marketplace', [['/admin/products', 'Products', Package, true, ''], ['/admin/categories', 'Categories', Layers], ['/admin/help', 'Help articles', BookOpen], ['/admin/banners', 'Home banners', ImageIcon], ['/admin/requests', 'Buyer requests', ClipboardList], ['/admin/offers', 'Offers', Tag], ['/admin/orders', 'Orders', Boxes], ['/admin/payouts', 'Payouts', Wallet]]],
       ['Trust & safety', [['/admin/flags', 'Flagged activity', Flag], ['/admin/moderation', 'Reported requests', MessageSquareWarning], ['/admin/disputes', 'Disputes', Scale]]],
       ['System', [['/admin/notifications', 'Notifications', Bell], ['/admin/settings', 'Platform settings', Settings]]],
     ],

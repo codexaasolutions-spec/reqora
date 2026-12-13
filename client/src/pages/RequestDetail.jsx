@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
+import Reliability from '../components/Reliability.jsx';
 import { ArrowLeft, Clock, MapPin, Trophy, Zap, AlertTriangle, Store, Check, MessageSquare, Bookmark, BookmarkCheck, Users, Sparkle } from 'lucide-react';
 import api, { errMsg, money, dateFmt, img, label, budgetRange } from '../lib/api';
 import useFetch from '../lib/useFetch';
@@ -89,18 +90,21 @@ export default function RequestDetail() {
   const sourcingOpen = req && ['supplier_sourcing', 'supplier_offers_received'].includes(req.status);
   const myOffer = role === 'seller' ? offers.data?.items.find((o) => o.status === 'pending') : null;
   const mySourcing = role === 'supplier' ? sOffers.data?.items.find((o) => o.status === 'pending') : null;
-  // Recommended = 40% price, 30% delivery time, 30% seller rating (unrated sellers count as average).
+  // Recommended = relevance 25%, total price 30%, delivery time 20%, seller reliability 25% (new sellers count as 60/100).
   const raw = offers.data?.items || [];
   const pendingRaw = raw.filter((o) => o.status === 'pending');
   const lo = Math.min(...pendingRaw.map((o) => o.price * o.quantity)); const hi = Math.max(...pendingRaw.map((o) => o.price * o.quantity));
   const dlo = Math.min(...pendingRaw.map((o) => o.deliveryDays)); const dhi = Math.max(...pendingRaw.map((o) => o.deliveryDays));
   const norm = (v, a, b) => (b > a ? (b - v) / (b - a) : 1);
-  const score = (o) => 0.4 * norm(o.price * o.quantity, lo, hi) + 0.3 * norm(o.deliveryDays, dlo, dhi) + 0.3 * ((o.sellerRating?.count ? o.sellerRating.avg : 3) / 5);
+  const rel = (o) => (typeof o.relevance === 'number' ? o.relevance : 1);
+  const relia = (o) => (o.sellerReliability?.score ?? 60) / 100;
+  const parts = (o) => ({ rv: 25 * rel(o), pr: 30 * norm(o.price * o.quantity, lo, hi), dl: 20 * norm(o.deliveryDays, dlo, dhi), rt: 25 * relia(o) });
+  const score = (o) => { const x = parts(o); return x.rv + x.pr + x.dl + x.rt; };
   const SORTERS = { recommended: (a, b) => score(b) - score(a), price: (a, b) => a.price * a.quantity - b.price * b.quantity, delivery: (a, b) => a.deliveryDays - b.deliveryDays, rating: (a, b) => (b.sellerRating?.avg || 0) - (a.sellerRating?.avg || 0) };
   const list = [...raw].sort((a, b) => (a.status === 'pending') !== (b.status === 'pending') ? (a.status === 'pending' ? -1 : 1) : SORTERS[sort](a, b));
   const pendingList = list.filter((o) => o.status === 'pending');
   const recommended = pendingList.length > 1 ? [...pendingList].sort(SORTERS.recommended)[0] : null;
-  const whyRecommended = (o) => [o.price * o.quantity === lo && 'lowest total', o.deliveryDays === dlo && 'fastest delivery', o.sellerRating?.count > 0 && o.sellerRating.avg >= 4 && `seller rated ${o.sellerRating.avg}/5`].filter(Boolean).join(', ') || 'best balance of price, delivery time and seller rating';
+  const whyRecommended = (o) => [o.price * o.quantity === lo && 'lowest total', o.deliveryDays === dlo && 'fastest delivery', o.sellerReliability?.score >= 85 && 'very reliable seller', o.relevance >= 0.85 && 'closely matches your request'].filter(Boolean).join(', ') || 'best balance of price, delivery time and seller rating';
   const cheapest = pendingList.length ? Math.min(...pendingList.map((o) => o.price * o.quantity)) : null;
   const fastest = pendingList.length ? Math.min(...pendingList.map((o) => o.deliveryDays)) : null;
   const maxTotal = list.length ? Math.max(...list.map((o) => o.price * o.quantity), req?.budget || 0) : 1;
@@ -158,10 +162,10 @@ export default function RequestDetail() {
                 </div>
                 {(isOwner || role === 'admin') && pendingList.length > 1 && <details className="mb-4 rounded-xl border border-line bg-surface px-4 py-3 text-sm">
                   <summary className="cursor-pointer font-medium text-heading">Why this order?</summary>
-                  <p className="mt-2 text-xs text-slate">Recommended = 40 points for total price, 30 for delivery time and 30 for seller rating. The cheapest and fastest offers get full points; sellers without ratings count as 3/5.</p>
-                  <div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-start text-ink-faint"><th className="py-1 pe-3 text-start font-medium">Seller</th><th className="py-1 pe-3 text-end font-medium">Price /40</th><th className="py-1 pe-3 text-end font-medium">Delivery /30</th><th className="py-1 pe-3 text-end font-medium">Rating /30</th><th className="py-1 text-end font-medium">Total</th></tr></thead>
-                    <tbody>{[...pendingList].sort(SORTERS.recommended).map((o) => { const pr = 40 * norm(o.price * o.quantity, lo, hi); const dl = 30 * norm(o.deliveryDays, dlo, dhi); const rt = 30 * ((o.sellerRating?.count ? o.sellerRating.avg : 3) / 5); return (
-                      <tr key={o._id} className="border-t border-line"><td className="py-1.5 pe-3 text-heading">{o.seller?.businessName || o.seller?.name}{!o.sellerRating?.count && <span className="text-ink-faint"> (unrated)</span>}</td><td className="tnum py-1.5 pe-3 text-end">{pr.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{dl.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{rt.toFixed(1)}</td><td className="tnum py-1.5 text-end font-semibold text-heading">{(pr + dl + rt).toFixed(1)}</td></tr>); })}</tbody></table></div>
+                  <p className="mt-2 text-xs text-slate">Recommended = 25 points for relevance to your request (product match, brand, condition, quantity), 30 for total price, 20 for delivery time and 25 for seller reliability. The cheapest and fastest offers get full price and delivery points; new sellers count as 60/100 reliability.</p>
+                  <div className="mt-3 overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-start text-ink-faint"><th className="py-1 pe-3 text-start font-medium">Seller</th><th className="py-1 pe-3 text-end font-medium">Relevance /25</th><th className="py-1 pe-3 text-end font-medium">Price /30</th><th className="py-1 pe-3 text-end font-medium">Delivery /20</th><th className="py-1 pe-3 text-end font-medium">Reliability /25</th><th className="py-1 text-end font-medium">Total</th></tr></thead>
+                    <tbody>{[...pendingList].sort(SORTERS.recommended).map((o) => { const x = parts(o); return (
+                      <tr key={o._id} className="border-t border-line"><td className="py-1.5 pe-3 text-heading">{o.seller?.businessName || o.seller?.name}{o.relevanceReasons?.length > 0 && <span className="block text-[10.5px] text-ink-faint">{o.relevanceReasons.join(' · ')}</span>}</td><td className="tnum py-1.5 pe-3 text-end">{x.rv.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{x.pr.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{x.dl.toFixed(1)}</td><td className="tnum py-1.5 pe-3 text-end">{x.rt.toFixed(1)}{o.sellerReliability?.level === 'new' && <span className="text-ink-faint"> (new)</span>}</td><td className="tnum py-1.5 text-end font-semibold text-heading">{(x.rv + x.pr + x.dl + x.rt).toFixed(1)}</td></tr>); })}</tbody></table></div>
                 </details>}
                 <State f={offers} empty={offers.data && !list.length && <Empty title={role === 'seller' ? 'You have not made an offer' : 'No offers yet'} hint={role === 'seller' ? 'Submit an offer below.' : 'Sellers will see your request and respond. You will be notified.'} />}>
                   {showCompare && view === 'compare' ? (
@@ -176,7 +180,7 @@ export default function RequestDetail() {
                               return (
                                 <tr key={o._id} className={`align-top transition ${best ? 'bg-cobalt-50/50' : ''} ${o.status !== 'pending' ? 'opacity-60' : ''}`}>
                                   <td className="td"><p className="font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p><p className="text-xs text-ink-faint">{o.seller?.city || ''}{o.product ? ` · ${o.product.name}` : ''}</p>
-                                    {o.sellerRating?.count > 0 && <p className="mt-1 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p>}
+                                    {o.sellerRating?.count > 0 && <p className="mt-1 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p>}<Reliability r={o.sellerReliability} />
                                     <div className="mt-2 flex flex-wrap gap-1">{recommended?._id === o._id && <span className="inline-flex items-center gap-1 rounded-full bg-heading px-2 py-0.5 text-[10.5px] font-semibold text-white"><Sparkle size={11} /> Recommended</span>}{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.edited && o.status === 'pending' && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-slate">Edited</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div></td>
                                   <td className="td">{money(o.price)}</td>
                                   <td className="td">{o.quantity}{o.quantity !== req.quantity && <span className="block text-[11px] text-brass-dark">asked {req.quantity}</span>}</td>
@@ -200,7 +204,7 @@ export default function RequestDetail() {
                           <li key={o._id} className={`p-4 ${best ? 'bg-cobalt-50/50' : ''} ${o.status !== 'pending' ? 'opacity-60' : ''}`}>
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0"><p className="truncate font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p>
-                                {o.sellerRating?.count > 0 ? <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p> : <p className="mt-0.5 text-[11px] text-ink-faint">No seller reviews yet</p>}</div>
+                                {o.sellerRating?.count > 0 ? <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} ({o.sellerRating.count})</p> : <p className="mt-0.5 text-[11px] text-ink-faint">No seller reviews yet</p>}<Reliability r={o.sellerReliability} /></div>
                               <p className="tnum shrink-0 font-serif text-xl leading-none text-heading">{money(total)}</p>
                             </div>
                             <div className="mt-2 flex flex-wrap gap-1">{recommended?._id === o._id && <span className="inline-flex items-center gap-1 rounded-full bg-heading px-2 py-0.5 text-[10.5px] font-semibold text-white"><Sparkle size={11} /> Recommended</span>}{best && <span className="inline-flex items-center gap-1 rounded-full bg-cobalt px-2 py-0.5 text-[10.5px] font-semibold text-white"><Trophy size={11} /> Lowest</span>}{quick && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800"><Zap size={11} /> Fastest</span>}{o.edited && o.status === 'pending' && <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-slate">Edited</span>}{o.status !== 'pending' && <Badge status={o.status} />}</div>
@@ -224,7 +228,7 @@ export default function RequestDetail() {
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-xl bg-cobalt text-white"><Store size={18} /></span>
                               <div><p className="font-semibold text-heading">{o.seller?.businessName || o.seller?.name}</p><p className="flex items-center gap-1 text-xs text-ink-faint">{o.seller?.city && <><MapPin size={11} />{o.seller.city}</>}{o.product && <> · {o.product.name}{o.product.condition ? ` (${label(o.product.condition)})` : ''}</>}</p>
-                                {o.sellerRating?.count > 0 ? <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} seller rating ({o.sellerRating.count})</p> : role !== 'seller' && <p className="mt-0.5 text-[11px] text-ink-faint">New seller, no reviews yet</p>}</div></div>
+                                {o.sellerRating?.count > 0 ? <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate"><Stars value={o.sellerRating.avg} size={10} /> {o.sellerRating.avg} seller rating ({o.sellerRating.count})</p> : role !== 'seller' && <p className="mt-0.5 text-[11px] text-ink-faint">New seller, no reviews yet</p>}{role !== 'seller' && <Reliability r={o.sellerReliability} />}{o.relevanceReasons?.length > 0 && role !== 'seller' && <p className="mt-1 text-[10.5px] text-ink-faint">Matches: {o.relevanceReasons.join(' · ')}</p>}</div></div>
                             <Badge status={o.status} />
                           </div>
                           <dl className="mt-5 grid grid-cols-2 gap-4 rounded-xl bg-pearl p-4 sm:grid-cols-4">
@@ -314,6 +318,7 @@ export default function RequestDetail() {
                 <button className="btn-teal relative mt-4 w-full" onClick={() => setModal({ type: 'escalate' })}>Escalate to suppliers</button>
               </div>)}
             {(isOwner || role === 'admin') && req.statusHistory?.length > 0 && <div className="panel p-5"><h3 className="mb-4 text-[15px] text-heading">Status history</h3><Timeline items={req.statusHistory} /></div>}
+            {isOwner && ['open', 'offers_received', 'supplier_sourcing', 'supplier_offers_received'].includes(req.status) && <button className="btn-ghost w-full" disabled={busy} onClick={() => act(() => api.post(`/requests/${id}/alert`, { on: !req.alert }), req.alert ? 'Alerts turned off' : 'We will notify you when a matching product is listed').then(() => d.reload())}>{req.alert ? <><BookmarkCheck size={15} /> Alerts on: matching products</> : <><Bookmark size={15} /> Alert me when a matching product is listed</>}</button>}
             {isOwner && !['ordered', 'completed', 'cancelled', 'expired'].includes(req.status) && <button className="btn-danger w-full" onClick={() => setModal({ type: 'cancelReq' })}>Cancel request</button>}
             {role === 'admin' && !['ordered', 'completed', 'cancelled', 'expired'].includes(req.status) && <button className="btn-danger w-full" onClick={() => setModal({ type: 'adminCancel' })}>Cancel request (admin)</button>}
             {!isOwner && role !== 'admin' && <div className="text-center"><ReportButton type="request" id={id} /></div>}
@@ -358,3 +363,4 @@ export default function RequestDetail() {
     </State>
   );
 }
+

@@ -51,11 +51,18 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
     merged.set(String(l.product), (merged.get(String(l.product)) || 0) + q);
     parsed.push({ product: String(l.product), quantity: q, variant: l.variant && typeof l.variant === 'object' ? l.variant : {} });
   }
-  const products = await Product.find({ _id: { $in: [...merged.keys()] } }).populate('seller', 'status');
+  const products = await Product.find({ _id: { $in: [...merged.keys()] } }).populate('seller', 'status businessName name store.deliveryCities store.deliveryDays');
+  const city = String(req.body.city || req.user.city || '').trim().slice(0, 60);
   if (products.length !== merged.size) throw new ApiError(409, 'Some items in your cart are no longer available');
   for (const p of products) {
     if (p.status !== 'active' || p.approval === 'pending' || p.approval === 'rejected' || p.seller?.status === 'suspended') throw new ApiError(409, `${p.name} is no longer available`);
     if (p.stock < merged.get(String(p._id))) throw new ApiError(409, `Only ${p.stock} of ${p.name} left in stock`);
+    // Delivery zones: a seller with a city list only delivers to those cities.
+    const zones = p.seller?.store?.deliveryCities || [];
+    if (zones.length) {
+      if (!city) throw new ApiError(400, 'Enter your delivery city');
+      if (!zones.some((z) => z.toLowerCase() === city.toLowerCase())) throw new ApiError(409, `${p.seller.businessName || p.seller.name} delivers ${p.name} only to ${zones.join(', ')}. Remove it or change the delivery city.`);
+    }
   }
   // Every option group must have a valid choice; the choice is stored as readable text on the order line.
   const byId = new Map(products.map((p) => [String(p._id), p]));
@@ -95,6 +102,8 @@ r.post('/checkout', allow('buyer'), wrap(async (req, res) => {
         orderNumber: orderNumber(), kind: 'product', buyer: req.user._id, seller,
         item: { title, quantity: items.reduce((s, i) => s + i.quantity, 0), unitPrice: items.length === 1 ? items[0].unitPrice : undefined },
         items, subtotal, deliveryFee: fee, total: subtotal + fee, paymentMethod: method, shippingAddress: req.body.shippingAddress,
+        deliveryCity: city || undefined,
+        ...(Number.isInteger(byId.get(String(items[0].product)).seller?.store?.deliveryDays) && { estimatedDelivery: new Date(Date.now() + byId.get(String(items[0].product)).seller.store.deliveryDays * 86400000) }),
         ...(online && { payment: { status: 'pending', test: true } }),
         statusHistory: [{ status: 'pending', by: req.user._id, note: online ? `Order placed from cart, awaiting ${METHOD_NAME[method]} payment` : 'Order placed from cart (cash on delivery)' }],
       }));
@@ -187,7 +196,10 @@ r.patch('/:id/status', allow(...FULFILLERS), wrap(async (req, res) => {
     await notify(order.buyer._id, 'order_update', `Order ${order.orderNumber} was cancelled by the seller`, `/buyer/orders/${order._id}`);
     return res.json({ order: c });
   }
-  const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { status: next, ...(req.body.trackingNote && { trackingNote: req.body.trackingNote }) }, { new: true });
+  const trackingUrl = String(req.body.trackingUrl || '').trim();
+  if (trackingUrl && !/^https?:\/\/\S+$/i.test(trackingUrl)) throw new ApiError(400, 'Tracking link must start with http:// or https://');
+  const courier = String(req.body.courier || '').trim().slice(0, 60);
+  const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { status: next, ...(req.body.trackingNote && { trackingNote: req.body.trackingNote }), ...(trackingUrl && { trackingUrl: trackingUrl.slice(0, 500) }), ...(courier && { courier }) }, { new: true });
   if (!updated) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
   updated.statusHistory.push({ status: next, by: req.user._id, note: req.body.note, at: new Date() });
   await updated.save();
@@ -251,10 +263,11 @@ r.post('/:id/return', allow('buyer'), wrap(async (req, res) => {
   if (Date.now() - new Date(deliveredAt(order)).getTime() > RETURN_DAYS * 86400000) throw new ApiError(409, `Returns are accepted within ${RETURN_DAYS} days of delivery. Open a dispute instead.`);
   if (!RETURN_REASONS.includes(req.body.reason)) throw new ApiError(400, 'Choose a reason for the return');
   const now = new Date();
-  order.returnRequest = { status: 'requested', reason: req.body.reason, details: String(req.body.details || '').trim().slice(0, 2000), requestedAt: now, updatedAt: now };
-  order.statusHistory.push({ status: order.status, by: req.user._id, note: `Return requested: ${req.body.reason}`, at: now });
+  const kind = req.body.kind === 'exchange' ? 'exchange' : 'return';
+  order.returnRequest = { kind, status: 'requested', reason: req.body.reason, details: String(req.body.details || '').trim().slice(0, 2000), requestedAt: now, updatedAt: now };
+  order.statusHistory.push({ status: order.status, by: req.user._id, note: `${kind === 'exchange' ? 'Exchange' : 'Return'} requested: ${req.body.reason}`, at: now });
   await order.save();
-  await notify(order.seller._id, 'order_update', `Return requested for order ${order.orderNumber}`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
+  await notify(order.seller._id, 'order_update', `${kind === 'exchange' ? 'Exchange' : 'Return'} requested for order ${order.orderNumber}`, `/${order.seller.role || 'seller'}/orders/${order._id}`);
   res.json({ order });
 }));
 
@@ -271,7 +284,13 @@ r.patch('/:id/return', allow(...FULFILLERS), wrap(async (req, res) => {
     if (!note) throw new ApiError(400, 'Give the buyer a reason');
     rr.status = 'rejected'; rr.response = note;
     order.statusHistory.push({ status: order.status, by: req.user._id, note: `Return declined: ${note}`, at: now });
-  } else if (action === 'refund' && rr?.status === 'approved') {
+  } else if (action === 'exchange' && rr?.status === 'approved' && rr.kind === 'exchange') {
+    // Exchange: the item came back and a replacement was sent. No refund; the order stays delivered.
+    const claimed = await Order.findOneAndUpdate({ _id: order._id, 'returnRequest.status': 'approved' }, { 'returnRequest.status': 'exchanged' });
+    if (!claimed) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
+    rr.status = 'exchanged'; if (note) rr.response = note;
+    order.statusHistory.push({ status: order.status, by: req.user._id, note: `Item received back and a replacement was sent${note ? `: ${note}` : ''}.`, at: now });
+  } else if (action === 'refund' && rr?.status === 'approved' && rr.kind !== 'exchange') {
     const claimed = await Order.findOneAndUpdate({ _id: order._id, 'returnRequest.status': 'approved' }, { 'returnRequest.status': 'refunded' });
     if (!claimed) throw new ApiError(409, 'Order was updated by someone else. Refresh and try again.');
     rr.status = 'refunded'; rr.refundAmount = order.total; if (note) rr.response = note;
@@ -282,8 +301,8 @@ r.patch('/:id/return', allow(...FULFILLERS), wrap(async (req, res) => {
   } else throw new ApiError(409, 'This action is not available for the return right now');
   rr.updatedAt = now;
   await order.save();
-  const msg = { approve: 'was approved. Send the item back to the seller.', reject: 'was declined by the seller.', refund: 'is complete and your refund was recorded.' }[action];
-  await notify(order.buyer._id, 'order_update', `Your return for order ${order.orderNumber} ${msg}`, `/buyer/orders/${order._id}`);
+  const msg = { approve: 'was approved. Send the item back to the seller.', reject: 'was declined by the seller.', refund: 'is complete and your refund was recorded.', exchange: 'is complete: the seller sent a replacement.' }[action];
+  await notify(order.buyer._id, 'order_update', `Your ${rr.kind === 'exchange' ? 'exchange' : 'return'} for order ${order.orderNumber} ${msg}`, `/buyer/orders/${order._id}`);
   res.json({ order });
 }));
 

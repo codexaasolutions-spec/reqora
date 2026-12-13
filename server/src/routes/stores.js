@@ -13,6 +13,17 @@ const publicStore = (u) => ({ _id: u._id, businessName: u.businessName || u.name
 stores.patch('/me', protect, allow('seller'), wrap(async (req, res) => {
   if (req.body.tagline !== undefined) req.user.set('store.tagline', String(req.body.tagline).trim().slice(0, 140));
   if (req.body.businessDescription !== undefined) req.user.businessDescription = String(req.body.businessDescription).trim().slice(0, 1000);
+  // Delivery zones: list of cities (empty = delivers everywhere) and the usual delivery time in days.
+  if (req.body.deliveryCities !== undefined) {
+    const list = (Array.isArray(req.body.deliveryCities) ? req.body.deliveryCities : String(req.body.deliveryCities).split(','))
+      .map((c) => String(c).trim().slice(0, 60)).filter(Boolean);
+    req.user.set('store.deliveryCities', [...new Map(list.map((c) => [c.toLowerCase(), c])).values()].slice(0, 60));
+  }
+  if (req.body.deliveryDays !== undefined) {
+    const d = req.body.deliveryDays === '' || req.body.deliveryDays === null ? undefined : Number(req.body.deliveryDays);
+    if (d !== undefined && (!Number.isInteger(d) || d < 0 || d > 60)) throw new ApiError(400, 'Delivery time must be 0-60 days');
+    req.user.set('store.deliveryDays', d);
+  }
   await req.user.save();
   res.json({ store: publicStore(req.user) });
 }));

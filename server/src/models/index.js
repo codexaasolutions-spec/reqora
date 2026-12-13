@@ -21,13 +21,19 @@ const userSchema = new Schema({
   businessName: { type: String, trim: true },
   businessDescription: { type: String, trim: true, maxlength: 1000 },
   // Seller storefront look: logo, cover banner and a one-line tagline.
-  store: { logo: String, banner: String, tagline: { type: String, trim: true, maxlength: 140 } },
+  store: {
+    logo: String, banner: String, tagline: { type: String, trim: true, maxlength: 140 },
+    // Delivery zones: cities this seller delivers to (empty = all of Pakistan) and the usual delivery time.
+    deliveryCities: [{ type: String, trim: true, maxlength: 60 }],
+    deliveryDays: { type: Number, min: 0, max: 60 },
+  },
   address: { type: String, trim: true },
   city: { type: String, trim: true },
   // Which notification categories the user receives. Account and security notices are always sent.
   notifyPrefs: {
     requests: { type: Boolean, default: true }, offers: { type: Boolean, default: true },
     orders: { type: Boolean, default: true }, messages: { type: Boolean, default: true },
+    email: { type: Boolean, default: true },   // also send important notifications by email (when email is set up by admin)
   },
 }, opts);
 
@@ -35,6 +41,7 @@ const categorySchema = new Schema({
   name: { type: String, required: true, unique: true, trim: true },
   slug: { type: String, required: true, unique: true },
   description: String,
+  parent: oid('Category', { index: true }),   // set for a subcategory
   active: { type: Boolean, default: true },
 }, opts);
 
@@ -86,6 +93,8 @@ const requestSchema = new Schema({
   expiresAt: Date,
   // Normalised keywords used for seller matching (AI-normalised when configured, otherwise raw words).
   matching: { keywords: [String], scoredAt: Date },
+  // Buyer asked to be alerted when a matching product is listed.
+  alert: { type: Boolean, default: false },
   // Group buying: other buyers who join with their own quantity; each places and pays for their own order.
   participants: [new Schema({ buyer: oid('User'), quantity: { type: Number, min: 1 }, at: { type: Date, default: Date.now }, order: oid('Order') }, { _id: false })],
   savedBy: [oid('User')],
@@ -145,9 +154,14 @@ const orderSchema = new Schema({
   // No payment gateway is connected: seller records payment manually (e.g. cash on delivery / bank transfer).
   paymentStatus: { type: String, enum: ['awaiting_payment', 'paid', 'refunded'], default: 'awaiting_payment' },
   trackingNote: String,
-  // Buyer return after delivery: requested -> approved (buyer sends it back) -> refunded, or rejected.
+  courier: { type: String, trim: true, maxlength: 60 },
+  deliveryCity: { type: String, trim: true, maxlength: 60 },
+  estimatedDelivery: Date,   // from the seller's usual delivery time (an estimate, not a promise)
+  trackingUrl: { type: String, trim: true, maxlength: 500 },
+  // Buyer return or exchange after delivery: requested -> approved (buyer sends it back) -> refunded | exchanged, or rejected.
   returnRequest: {
-    status: { type: String, enum: ['requested', 'approved', 'rejected', 'refunded'] },
+    kind: { type: String, enum: ['return', 'exchange'], default: 'return' },
+    status: { type: String, enum: ['requested', 'approved', 'rejected', 'refunded', 'exchanged'] },
     reason: String, details: { type: String, maxlength: 2000 }, response: { type: String, maxlength: 1000 },
     refundAmount: Number, requestedAt: Date, updatedAt: Date,
   },
@@ -228,3 +242,14 @@ export const Dispute = m('Dispute', disputeSchema);
 export const Report = m('Report', reportSchema);
 export const Banner = m('Banner', bannerSchema);
 export const Payout = m('Payout', payoutSchema);
+
+// Knowledge base for the assistant (RAG): FAQs and policies written by admins. Retrieved by text search.
+const helpArticleSchema = new Schema({
+  title: { type: String, required: true, trim: true, maxlength: 160 },
+  body: { type: String, required: true, trim: true, maxlength: 5000 },
+  tags: [{ type: String, trim: true, maxlength: 40 }],
+  kind: { type: String, enum: ['faq', 'policy'], default: 'faq' },
+  active: { type: Boolean, default: true },
+}, opts);
+helpArticleSchema.index({ title: 'text', body: 'text', tags: 'text' }, { weights: { title: 5, tags: 3, body: 1 } });
+export const HelpArticle = m('HelpArticle', helpArticleSchema);

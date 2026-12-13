@@ -140,7 +140,7 @@ function HeroVisual() {
 
 /* ------------------------------- Categories ------------------------------- */
 function Categories({ cats }) {
-  const items = cats.data?.items || [];
+  const items = (cats.data?.items || []).filter((c) => !c.parent);
   return (
     <section className="py-24 lg:py-36">
       <Container>
